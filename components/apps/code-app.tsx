@@ -1,10 +1,11 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { Code2, Copy, Download, Eye, FileCode2, Maximize2, Monitor, Play, Plus, Smartphone, Sparkles, Tablet, TerminalSquare } from "lucide-react"
+import { ArrowLeft, Code2, Copy, Download, Eye, FileCode2, Maximize2, Monitor, Play, Plus, Smartphone, Sparkles, Tablet, TerminalSquare, Users } from "lucide-react"
 import { useSuite } from "@/components/suite-context"
 import { MODELS, streamMessage } from "@/lib/ai-service"
 import { cn } from "@/lib/utils"
+import { MultiEditor } from "@/components/apps/code-multi-editor"
 
 type PreviewKind = "web"
 type Device = "phone" | "tablet" | "desktop"
@@ -54,7 +55,55 @@ function TablePreview({ kind }: { kind: "python" | "sql" }) {
   return <div className="overflow-hidden rounded-xl border border-border"><div className="grid grid-cols-2 border-b border-border bg-card px-3 py-2 text-xs font-medium text-muted-foreground">{kind === "python" ? <><span>Stream</span><span>Output</span></> : <><span>workspace</span><span>status / owner</span></>}</div>{rows.map((row, index) => <div key={index} className="grid grid-cols-2 border-b border-border/60 px-3 py-3 font-mono text-xs last:border-0"><span>{row[0]}</span><span className="text-primary">{row.slice(1).join(" · ")}</span></div>)}</div>
 }
 
+type CodeMode = "single" | "multi"
+
+const codeModes: Array<{ id: CodeMode; title: string; description: string; icon: typeof FileCode2 }> = [
+  { id: "single", title: "Single editor", description: "Write and preview one HTML document on your own.", icon: FileCode2 },
+  { id: "multi", title: "Multi editor", description: "Make a shared room, or join one with its code.", icon: Users },
+]
+
 export function CodeApp() {
+  const [mode, setMode] = useState<CodeMode | null>(null)
+
+  if (!mode) return <ModeChooser onSelect={setMode} />
+
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-background">
+      <div className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-2">
+        <button type="button" onClick={() => setMode(null)} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-xs text-muted-foreground hover:bg-accent">
+          <ArrowLeft className="size-3.5" />
+          Change editor
+        </button>
+        <span className="text-xs text-muted-foreground">{mode === "single" ? "Single editor" : "Multi editor"}</span>
+      </div>
+      <div className="flex min-h-0 flex-1 flex-col">{mode === "single" ? <SingleEditor /> : <MultiEditor />}</div>
+    </div>
+  )
+}
+
+function ModeChooser({ onSelect }: { onSelect: (mode: CodeMode) => void }) {
+  return (
+    <section className="flex h-full min-h-0 flex-col items-center justify-center gap-6 bg-background p-6">
+      <div className="text-center">
+        <h1 className="text-lg font-semibold text-foreground">notjustacode</h1>
+        <p className="text-sm text-muted-foreground">Choose how you want to work.</p>
+      </div>
+      <div className="grid w-full max-w-2xl gap-4 md:grid-cols-2">
+        {codeModes.map(({ id, title, description, icon: Icon }) => (
+          <button key={id} type="button" onClick={() => onSelect(id)} className="flex flex-col items-start gap-3 rounded-xl border border-border bg-card p-5 text-left hover:bg-accent">
+            <span className="flex size-9 items-center justify-center rounded-lg bg-primary/15 text-primary">
+              <Icon className="size-5" />
+            </span>
+            <span className="text-sm font-semibold text-foreground">{title}</span>
+            <span className="text-xs text-muted-foreground">{description}</span>
+          </button>
+        ))}
+      </div>
+    </section>
+  )
+}
+
+function SingleEditor() {
   const { activeModel, variants, apiKeys } = useSuite()
   const [code, setCode] = useState(starter)
   const [kind, setKind] = useState<PreviewKind>("web")
