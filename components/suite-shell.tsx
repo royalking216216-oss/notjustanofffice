@@ -10,7 +10,7 @@ import { cn } from "@/lib/utils"
 const NAV: { key: AppKey; label: string; sub: string; icon: typeof FileText; color: string }[] = [
   { key: "home", label: "Home", sub: "Dashboard", icon: LayoutGrid, color: "#9aa0a6" },
   { key: "word", label: "notjustaword", sub: "Documents", icon: FileText, color: "#4285f4" },
-  { key: "sheet", label: "notjustasheet", sub: "Spreadsheets", icon: Table2, color: "#34a853" },
+  { key: "sheet", label: "notjustaexcel", sub: "Spreadsheets", icon: Table2, color: "#34a853" },
   { key: "slide", label: "notjustaslide", sub: "PowerPoint", icon: Presentation, color: "#fbbc04" },
   { key: "pdf", label: "notjustanpdf", sub: "PDF workspace", icon: FileKey2, color: "#fb7185" },
   { key: "visio", label: "notjustanvisio", sub: "Diagrams + vectors", icon: Workflow, color: "#5eead4" },
