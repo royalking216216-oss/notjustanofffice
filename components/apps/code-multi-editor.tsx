@@ -117,46 +117,69 @@ function RoomEditor({ code, onLeave }: { code: string; onLeave: () => void }) {
     fetchRoom,
     { refreshInterval: POLL_INTERVAL_MS },
   )
+  // `draft` is what the textarea shows while this person has unsaved edits.
+  // `null` means the textarea follows the shared room content from polling.
   const [draft, setDraft] = useState<string | null>(null)
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("synced")
   const draftRef = useRef<string | null>(null)
+  // The content our pending edits were typed on top of; sent as the merge base.
+  const baseRef = useRef<string | null>(null)
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
+  // Saves run one at a time so each request's base matches what the server last merged.
+  const saveQueue = useRef<Promise<void>>(Promise.resolve())
 
   const content = draft ?? room?.content ?? ""
   const previewContent = useDeferredValue(content)
 
-  const persist = async (nextContent: string) => {
-    setSaveStatus("saving")
+  const sendEdit = async (editedContent: string) => {
+    const base = baseRef.current ?? editedContent
     const response = await fetch("/api/code/rooms", {
       method: "PUT",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ code, content: nextContent }),
+      body: JSON.stringify({ code, base, content: editedContent }),
     })
-    if (!response.ok) {
+    if (!response.ok) throw new Error(`Save failed with ${response.status}`)
+    return (await response.json()) as CodeRoom
+  }
+
+  const runSave = async (editedContent: string) => {
+    setSaveStatus("saving")
+    try {
+      const saved = await sendEdit(editedContent)
+      await mutate(saved, { revalidate: false })
+      if (draftRef.current === editedContent) {
+        // Nothing was typed after this save, so follow the merged room content.
+        draftRef.current = null
+        baseRef.current = null
+        setDraft(null)
+        setSaveStatus("synced")
+      } else {
+        // Newer typing is still pending; it is relative to the text we just sent.
+        baseRef.current = editedContent
+        setSaveStatus("pending")
+      }
+    } catch {
       setSaveStatus("error")
-      return
-    }
-    const saved: CodeRoom = await response.json()
-    await mutate(saved, { revalidate: false })
-    if (draftRef.current === nextContent) {
-      draftRef.current = null
-      setDraft(null)
-      setSaveStatus("synced")
     }
   }
 
+  const queueSave = (editedContent: string) => {
+    saveQueue.current = saveQueue.current.then(() => runSave(editedContent))
+  }
+
   const handleChange = (nextContent: string) => {
+    if (baseRef.current === null) baseRef.current = content
     draftRef.current = nextContent
     setDraft(nextContent)
     setSaveStatus("pending")
     clearTimeout(saveTimer.current)
-    saveTimer.current = setTimeout(() => persist(nextContent), SAVE_DELAY_MS)
+    saveTimer.current = setTimeout(() => queueSave(nextContent), SAVE_DELAY_MS)
   }
 
   const leaveRoom = () => {
     if (draftRef.current !== null) {
       clearTimeout(saveTimer.current)
-      void persist(draftRef.current)
+      queueSave(draftRef.current)
     }
     onLeave()
   }
