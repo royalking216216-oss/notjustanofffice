@@ -16,10 +16,12 @@ import {
   ShieldCheck,
   StickyNote,
   Upload,
+  Users,
   X,
 } from "lucide-react"
 import { useSuite } from "@/components/suite-context"
 import { cn } from "@/lib/utils"
+import { MultiRoomView } from "@/components/apps/multi-room-view"
 
 const SAMPLE_PAGES = [
   { title: "Cover page", lines: ["notjustanoffice", "The modern cloud office suite", "Product brief · 2026"] },
@@ -42,6 +44,7 @@ export function PdfApp() {
   const [textBoxes, setTextBoxes] = useState<Array<{ id: number; text: string }>>([])
   const [highlightMode, setHighlightMode] = useState(false)
   const [saved, setSaved] = useState(false)
+  const [roomOpen, setRoomOpen] = useState(false)
   const { activeModel } = useSuite()
 
   const openFile = (file?: File) => {
@@ -83,6 +86,8 @@ export function PdfApp() {
 
   const editablePage = !fileUrl
 
+  if (roomOpen) return <MultiRoomView onClose={() => setRoomOpen(false)} />
+
   return (
     <section className="flex h-full min-h-0 flex-col bg-[#151516]">
       <input ref={inputRef} type="file" accept="application/pdf,.pdf" className="hidden" onChange={(event) => openFile(event.target.files?.[0])} />
@@ -99,6 +104,7 @@ export function PdfApp() {
           <span className="hidden text-[11px] text-muted-foreground md:inline">AI: {activeModel === "openai" ? "ChatGPT" : activeModel === "anthropic" ? "Claude" : activeModel === "google" ? "Gemini" : "Grok"}</span>
           <button onClick={() => inputRef.current?.click()} className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"><FolderOpen className="size-3.5" /> Open PDF</button>
           <button onClick={() => setIsEditing((value) => !value)} className={cn("flex items-center gap-2 rounded-lg border px-3 py-2 text-xs transition-colors", isEditing ? "border-primary/50 bg-primary/10 text-primary" : "border-border text-muted-foreground hover:bg-accent hover:text-foreground")}><FileText className="size-3.5" /> {isEditing ? "Exit editor" : "Edit PDF"}</button>
+          <button onClick={() => setRoomOpen(true)} className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"><Users className="size-3.5" /> Multi editor</button>
           <button onClick={downloadCopy} className="flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"><Download className="size-3.5" /> Download</button>
         </div>
       </header>

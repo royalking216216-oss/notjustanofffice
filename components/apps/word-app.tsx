@@ -22,6 +22,7 @@ import {
   FolderOpen,
   ShieldAlert,
   LockKeyhole,
+  Users,
 } from "lucide-react"
 import { useSuite } from "@/components/suite-context"
 import { MODELS, streamMessage } from "@/lib/ai-service"
@@ -29,6 +30,7 @@ import { MODEL_ICONS } from "@/components/model-selector"
 import { cn } from "@/lib/utils"
 import mammoth from "mammoth/mammoth.browser"
 import { Document, Packer, Paragraph, TextRun, HeadingLevel } from "docx"
+import { MultiRoomView } from "@/components/apps/multi-room-view"
 
 const TOOLS = [
   { cmd: "bold", icon: Bold, label: "Bold" },
@@ -54,6 +56,7 @@ export function WordApp() {
   const [downloaded, setDownloaded] = useState(false)
   const [securityWarning, setSecurityWarning] = useState<string | null>(null)
   const [readOnly, setReadOnly] = useState(false)
+  const [roomOpen, setRoomOpen] = useState(false)
 
   // chat state
   const [chat, setChat] = useState<ChatMsg[]>([])
@@ -327,6 +330,8 @@ export function WordApp() {
     setChatBusy(false)
   }
 
+  if (roomOpen) return <MultiRoomView onClose={() => setRoomOpen(false)} />
+
   return (
     <div className="flex h-full min-w-0" onDragOver={(event) => event.preventDefault()} onDrop={handleDocumentDrop}>
       {/* Document canvas */}
@@ -360,8 +365,15 @@ export function WordApp() {
             })}
           </div>
 
+          <button
+            onClick={() => setRoomOpen(true)}
+            className="ml-auto flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          >
+            <Users className="size-3.5" /> <span className="hidden sm:inline">Multi editor</span>
+          </button>
+
           {/* Download */}
-          <div className="relative ml-auto">
+          <div className="relative">
             <button
               onClick={() => setDownloadOpen((o) => !o)}
               onBlur={() => setTimeout(() => setDownloadOpen(false), 150)}
