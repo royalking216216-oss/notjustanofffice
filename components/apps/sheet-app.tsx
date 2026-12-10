@@ -103,7 +103,7 @@ export function SheetApp() {
     setCellsBulk(sample)
   }
 
-  if (roomOpen) return <MultiRoomView onClose={() => setRoomOpen(false)} />
+  if (roomOpen) return <MultiRoomView label="Sheet" starter={"Item,Quantity,Price\n"} onClose={() => setRoomOpen(false)} />
 
   return (
     <div className="flex h-full min-w-0">

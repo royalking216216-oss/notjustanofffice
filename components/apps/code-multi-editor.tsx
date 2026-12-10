@@ -13,6 +13,7 @@ const POLL_INTERVAL_MS = 2000
 const ROOM_CODE_LENGTH = 6
 
 type SaveStatus = "synced" | "pending" | "saving" | "error"
+export type RoomVariant = "html" | "text"
 
 const saveLabels: Record<SaveStatus, string> = {
   synced: "All changes saved",
@@ -29,14 +30,14 @@ async function fetchRoom(url: string): Promise<CodeRoom> {
   return response.json()
 }
 
-export function MultiEditor() {
+export function MultiEditor({ variant = "html", starter = roomStarter }: { variant?: RoomVariant; starter?: string }) {
   const [roomCode, setRoomCode] = useState<string | null>(null)
 
-  if (roomCode) return <RoomEditor key={roomCode} code={roomCode} onLeave={() => setRoomCode(null)} />
-  return <RoomEntry onOpen={setRoomCode} />
+  if (roomCode) return <RoomEditor key={roomCode} code={roomCode} variant={variant} onLeave={() => setRoomCode(null)} />
+  return <RoomEntry starter={starter} onOpen={setRoomCode} />
 }
 
-function RoomEntry({ onOpen }: { onOpen: (code: string) => void }) {
+function RoomEntry({ starter, onOpen }: { starter: string; onOpen: (code: string) => void }) {
   const [joinCode, setJoinCode] = useState("")
   const [creating, setCreating] = useState(false)
   const [error, setError] = useState("")
@@ -47,7 +48,7 @@ function RoomEntry({ onOpen }: { onOpen: (code: string) => void }) {
     const response = await fetch("/api/code/rooms", {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ content: roomStarter }),
+      body: JSON.stringify({ content: starter }),
     })
     setCreating(false)
     if (!response.ok) {
@@ -111,7 +112,7 @@ function RoomEntry({ onOpen }: { onOpen: (code: string) => void }) {
   )
 }
 
-function RoomEditor({ code, onLeave }: { code: string; onLeave: () => void }) {
+function RoomEditor({ code, variant, onLeave }: { code: string; variant: RoomVariant; onLeave: () => void }) {
   const { data: room, error, mutate } = useSWR<CodeRoom>(
     `/api/code/rooms?code=${encodeURIComponent(code)}`,
     fetchRoom,
@@ -128,6 +129,7 @@ function RoomEditor({ code, onLeave }: { code: string; onLeave: () => void }) {
   // Saves run one at a time so each request's base matches what the server last merged.
   const saveQueue = useRef<Promise<void>>(Promise.resolve())
 
+  const isHtml = variant === "html"
   const content = draft ?? room?.content ?? ""
   const previewContent = useDeferredValue(content)
 
@@ -218,20 +220,28 @@ function RoomEditor({ code, onLeave }: { code: string; onLeave: () => void }) {
       ) : !room ? (
         <p role="status" className="p-6 text-sm text-muted-foreground">Opening room...</p>
       ) : (
-        <div className="grid min-h-0 flex-1 md:grid-cols-2">
+        <div className={cn("grid min-h-0 flex-1", isHtml && "md:grid-cols-2")}>
           <textarea
-            aria-label="HTML source"
-            spellCheck={false}
+            aria-label={isHtml ? "HTML source" : "Shared document text"}
+            placeholder={isHtml ? undefined : "Start typing. Anyone with the room code can edit this."}
+            spellCheck={!isHtml}
             value={content}
             onChange={(event) => handleChange(event.target.value)}
-            className="h-full min-h-[240px] resize-none border-b border-border bg-background p-4 font-mono text-xs leading-6 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring md:border-b-0 md:border-r"
+            className={cn(
+              "h-full min-h-[240px] w-full resize-none bg-background text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring",
+              isHtml
+                ? "border-b border-border p-4 font-mono text-xs leading-6 md:border-b-0 md:border-r"
+                : "p-6 text-sm leading-7",
+            )}
           />
-          <iframe
-            title="Live preview"
-            sandbox="allow-scripts"
-            srcDoc={previewContent}
-            className="h-full min-h-[240px] w-full"
-          />
+          {isHtml ? (
+            <iframe
+              title="Live preview"
+              sandbox="allow-scripts"
+              srcDoc={previewContent}
+              className="h-full min-h-[240px] w-full"
+            />
+          ) : null}
         </div>
       )}
     </section>

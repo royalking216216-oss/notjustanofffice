@@ -86,7 +86,7 @@ export function PdfApp() {
 
   const editablePage = !fileUrl
 
-  if (roomOpen) return <MultiRoomView onClose={() => setRoomOpen(false)} />
+  if (roomOpen) return <MultiRoomView label="PDF" onClose={() => setRoomOpen(false)} />
 
   return (
     <section className="flex h-full min-h-0 flex-col bg-[#151516]">

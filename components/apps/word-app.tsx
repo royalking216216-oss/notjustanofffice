@@ -330,7 +330,7 @@ export function WordApp() {
     setChatBusy(false)
   }
 
-  if (roomOpen) return <MultiRoomView onClose={() => setRoomOpen(false)} />
+  if (roomOpen) return <MultiRoomView label="Word" onClose={() => setRoomOpen(false)} />
 
   return (
     <div className="flex h-full min-w-0" onDragOver={(event) => event.preventDefault()} onDrop={handleDocumentDrop}>
