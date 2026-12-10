@@ -43,7 +43,7 @@ interface SuiteState {
   docTitle: string
   setDocTitle: (t: string) => void
 
-  // ── notjustasheet ──
+  // ── notjustaexcel ──
   cells: Record<string, string>
   setCell: (ref: string, value: string) => void
   setCellsBulk: (entries: Record<string, string>) => void

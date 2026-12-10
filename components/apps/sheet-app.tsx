@@ -1,11 +1,12 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { Loader2, Wand2, BarChart3, TableProperties } from "lucide-react"
+import { Loader2, Wand2, BarChart3, TableProperties, Users } from "lucide-react"
 import { useSuite } from "@/components/suite-context"
 import { MODELS, streamMessage, evalFormula } from "@/lib/ai-service"
 import { MODEL_ICONS } from "@/components/model-selector"
 import { cn } from "@/lib/utils"
+import { MultiRoomView } from "@/components/apps/multi-room-view"
 
 const COLS = Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i))
 const ROWS = Array.from({ length: 100 }, (_, i) => i + 1)
@@ -17,6 +18,7 @@ export function SheetApp() {
   const [prompt, setPrompt] = useState("")
   const [analysis, setAnalysis] = useState("")
   const [busy, setBusy] = useState(false)
+  const [roomOpen, setRoomOpen] = useState(false)
 
   const m = MODELS[activeModel]
   const Icon = MODEL_ICONS[activeModel]
@@ -101,6 +103,8 @@ export function SheetApp() {
     setCellsBulk(sample)
   }
 
+  if (roomOpen) return <MultiRoomView onClose={() => setRoomOpen(false)} />
+
   return (
     <div className="flex h-full min-w-0">
       <div className="flex min-w-0 flex-1 flex-col">
@@ -116,6 +120,13 @@ export function SheetApp() {
             placeholder="Enter a value or =SUM(B2:B10)"
             className="flex-1 bg-transparent font-mono text-sm outline-none placeholder:text-muted-foreground"
           />
+          <button
+            type="button"
+            onClick={() => setRoomOpen(true)}
+            className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          >
+            <Users className="size-3.5" /> <span className="hidden sm:inline">Multi editor</span>
+          </button>
         </div>
 
         {/* Grid */}

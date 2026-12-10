@@ -4,10 +4,10 @@ import {
   getCodeRoom,
   isValidRoomCode,
   isValidRoomContent,
-  updateCodeRoom,
+  saveCodeRoomEdit,
 } from "@/lib/code-rooms"
 
-type RoomRequestBody = { code?: unknown; content?: unknown }
+type RoomRequestBody = { code?: unknown; base?: unknown; content?: unknown }
 
 async function readBody(request: Request): Promise<RoomRequestBody> {
   return (await request.json().catch(() => null)) ?? {}
@@ -31,12 +31,14 @@ export async function POST(request: Request) {
 }
 
 export async function PUT(request: Request) {
-  const { code, content } = await readBody(request)
+  const { code, base, content } = await readBody(request)
   const roomCode = typeof code === "string" ? code.toUpperCase() : ""
   if (!isValidRoomCode(roomCode)) return NextResponse.json({ error: "Invalid room code" }, { status: 400 })
-  if (!isValidRoomContent(content)) return NextResponse.json({ error: "Invalid content" }, { status: 400 })
+  if (!isValidRoomContent(base) || !isValidRoomContent(content)) {
+    return NextResponse.json({ error: "Invalid content" }, { status: 400 })
+  }
 
-  const room = await updateCodeRoom(roomCode, content)
+  const room = await saveCodeRoomEdit(roomCode, base, content)
   if (!room) return NextResponse.json({ error: "Room not found" }, { status: 404 })
   return NextResponse.json(room)
 }

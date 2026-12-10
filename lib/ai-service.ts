@@ -474,7 +474,7 @@ export async function streamMessage(
   return full
 }
 
-// Spreadsheet formula evaluation (used by notjustasheet) ──────────────────
+// Spreadsheet formula evaluation (used by notjustaexcel) ──────────────────
 export function evalFormula(raw: string, get: (ref: string) => string): string {
   if (!raw.startsWith("=")) return raw
   let expr = raw.slice(1)

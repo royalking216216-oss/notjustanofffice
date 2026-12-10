@@ -1,0 +1,25 @@
+"use client"
+
+import { ArrowLeft } from "lucide-react"
+import { MultiEditor } from "@/components/apps/code-multi-editor"
+
+export function MultiRoomView({ onClose }: { onClose: () => void }) {
+  return (
+    <div className="flex h-full min-h-0 min-w-0 flex-col">
+      <div className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-2">
+        <button
+          type="button"
+          onClick={onClose}
+          className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+        >
+          <ArrowLeft className="size-3.5" />
+          Back
+        </button>
+        <span className="text-xs font-medium text-foreground">Multi editor</span>
+      </div>
+      <div className="min-h-0 flex-1 overflow-auto">
+        <MultiEditor />
+      </div>
+    </div>
+  )
+}

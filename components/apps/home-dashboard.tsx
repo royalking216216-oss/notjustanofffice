@@ -22,7 +22,7 @@ const CARDS: {
   },
   {
     key: "sheet",
-    title: "notjustasheet",
+    title: "notjustaexcel",
     desc: "A live spreadsheet with formula evaluation and an AI Analyst that reads your grid.",
     icon: Table2,
     color: "#34a853",
