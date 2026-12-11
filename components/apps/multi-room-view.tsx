@@ -3,7 +3,7 @@
 import { ArrowLeft } from "lucide-react"
 import { MultiEditor } from "@/components/apps/code-multi-editor"
 
-export function MultiRoomView({ onClose }: { onClose: () => void }) {
+export function MultiRoomView({ label, starter = "", onClose }: { label: string; starter?: string; onClose: () => void }) {
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col">
       <div className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-2">
@@ -15,10 +15,10 @@ export function MultiRoomView({ onClose }: { onClose: () => void }) {
           <ArrowLeft className="size-3.5" />
           Back
         </button>
-        <span className="text-xs font-medium text-foreground">Multi editor</span>
+        <span className="text-xs font-medium text-foreground">{label} multi editor</span>
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
-        <MultiEditor />
+        <MultiEditor variant="text" starter={starter} />
       </div>
     </div>
   )

@@ -330,14 +330,14 @@ export function WordApp() {
     setChatBusy(false)
   }
 
-  if (roomOpen) return <MultiRoomView onClose={() => setRoomOpen(false)} />
+  if (roomOpen) return <MultiRoomView label="Word" onClose={() => setRoomOpen(false)} />
 
   return (
     <div className="flex h-full min-w-0" onDragOver={(event) => event.preventDefault()} onDrop={handleDocumentDrop}>
       {/* Document canvas */}
       <div className="flex min-w-0 flex-1 flex-col bg-background/50">
         {/* Floating formatting bar */}
-        <div className="flex items-center gap-1 border-b border-border px-4 py-2">
+        <div className="flex flex-wrap items-center gap-1 border-b border-border px-4 py-2">
           <input
             value={docTitle}
             onChange={(e) => setDocTitle(e.target.value)}
