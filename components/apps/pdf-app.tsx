@@ -22,12 +22,17 @@ import {
 import { useSuite } from "@/components/suite-context"
 import { cn } from "@/lib/utils"
 import { MultiRoomView } from "@/components/apps/multi-room-view"
+import { serializePdfRoom } from "@/lib/room-documents"
 
 const SAMPLE_PAGES = [
   { title: "Cover page", lines: ["notjustanoffice", "The modern cloud office suite", "Product brief · 2026"] },
   { title: "Overview", lines: ["One workspace. Every format.", "Documents, spreadsheets, presentations, projects, code, and PDFs — connected by one secure AI layer."] },
   { title: "Security by design", lines: ["Your files stay yours.", "Server-side AI routing, protected imports, and read-only safeguards help keep sensitive work secure."] },
 ]
+
+const PDF_ROOM_STARTER = serializePdfRoom(
+  SAMPLE_PAGES.flatMap((page) => page.lines).map((text, index) => ({ id: `b${index}`, text })),
+)
 
 export function PdfApp() {
   const inputRef = useRef<HTMLInputElement>(null)
@@ -86,7 +91,7 @@ export function PdfApp() {
 
   const editablePage = !fileUrl
 
-  if (roomOpen) return <MultiRoomView label="PDF" onClose={() => setRoomOpen(false)} />
+  if (roomOpen) return <MultiRoomView label="PDF" variant="pdf" starter={PDF_ROOM_STARTER} onClose={() => setRoomOpen(false)} />
 
   return (
     <section className="flex h-full min-h-0 flex-col bg-[#151516]">

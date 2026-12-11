@@ -5,6 +5,7 @@ import useSWR from "swr"
 import { ArrowRight, Copy, Plus } from "lucide-react"
 import type { CodeRoom } from "@/lib/code-rooms"
 import { cn } from "@/lib/utils"
+import { PdfRoomBody, SheetRoomBody } from "@/components/apps/room-document-bodies"
 
 const roomStarter = `<!doctype html>\n<html lang="en">\n  <head><title>Shared room</title></head>\n  <body>\n    <h1>Shared HTML room</h1>\n    <p>Anyone with the room code can edit this document.</p>\n  </body>\n</html>`
 
@@ -13,7 +14,7 @@ const POLL_INTERVAL_MS = 2000
 const ROOM_CODE_LENGTH = 6
 
 type SaveStatus = "synced" | "pending" | "saving" | "error"
-export type RoomVariant = "html" | "text"
+export type RoomVariant = "html" | "text" | "sheet" | "pdf"
 
 const saveLabels: Record<SaveStatus, string> = {
   synced: "All changes saved",
@@ -118,8 +119,8 @@ function RoomEditor({ code, variant, onLeave }: { code: string; variant: RoomVar
     fetchRoom,
     { refreshInterval: POLL_INTERVAL_MS },
   )
-  // `draft` is what the textarea shows while this person has unsaved edits.
-  // `null` means the textarea follows the shared room content from polling.
+  // `draft` is what the editor shows while this person has unsaved edits.
+  // `null` means the editor follows the shared room content from polling.
   const [draft, setDraft] = useState<string | null>(null)
   const [saveStatus, setSaveStatus] = useState<SaveStatus>("synced")
   const draftRef = useRef<string | null>(null)
@@ -221,19 +222,23 @@ function RoomEditor({ code, variant, onLeave }: { code: string; variant: RoomVar
         <p role="status" className="p-6 text-sm text-muted-foreground">Opening room...</p>
       ) : (
         <div className={cn("grid min-h-0 flex-1", isHtml && "md:grid-cols-2")}>
-          <textarea
-            aria-label={isHtml ? "HTML source" : "Shared document text"}
-            placeholder={isHtml ? undefined : "Start typing. Anyone with the room code can edit this."}
-            spellCheck={!isHtml}
-            value={content}
-            onChange={(event) => handleChange(event.target.value)}
-            className={cn(
-              "h-full min-h-[240px] w-full resize-none bg-background text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring",
-              isHtml
-                ? "border-b border-border p-4 font-mono text-xs leading-6 md:border-b-0 md:border-r"
-                : "p-6 text-sm leading-7",
-            )}
-          />
+          {variant === "sheet" ? <SheetRoomBody content={content} onChange={handleChange} /> : null}
+          {variant === "pdf" ? <PdfRoomBody content={content} onChange={handleChange} /> : null}
+          {variant === "html" || variant === "text" ? (
+            <textarea
+              aria-label={isHtml ? "HTML source" : "Shared document text"}
+              placeholder={isHtml ? undefined : "Start typing. Anyone with the room code can edit this."}
+              spellCheck={!isHtml}
+              value={content}
+              onChange={(event) => handleChange(event.target.value)}
+              className={cn(
+                "h-full min-h-[240px] w-full resize-none bg-background text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring",
+                isHtml
+                  ? "border-b border-border p-4 font-mono text-xs leading-6 md:border-b-0 md:border-r"
+                  : "p-6 text-sm leading-7",
+              )}
+            />
+          ) : null}
           {isHtml ? (
             <iframe
               title="Live preview"

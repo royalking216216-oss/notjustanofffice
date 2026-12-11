@@ -1,9 +1,19 @@
 "use client"
 
 import { ArrowLeft } from "lucide-react"
-import { MultiEditor } from "@/components/apps/code-multi-editor"
+import { MultiEditor, type RoomVariant } from "@/components/apps/code-multi-editor"
 
-export function MultiRoomView({ label, starter = "", onClose }: { label: string; starter?: string; onClose: () => void }) {
+export function MultiRoomView({
+  label,
+  variant = "text",
+  starter = "",
+  onClose,
+}: {
+  label: string
+  variant?: RoomVariant
+  starter?: string
+  onClose: () => void
+}) {
   return (
     <div className="flex h-full min-h-0 min-w-0 flex-col">
       <div className="flex shrink-0 items-center gap-2 border-b border-border px-4 py-2">
@@ -18,7 +28,7 @@ export function MultiRoomView({ label, starter = "", onClose }: { label: string;
         <span className="text-xs font-medium text-foreground">{label} multi editor</span>
       </div>
       <div className="min-h-0 flex-1 overflow-auto">
-        <MultiEditor variant="text" starter={starter} />
+        <MultiEditor variant={variant} starter={starter} />
       </div>
     </div>
   )

@@ -7,9 +7,11 @@ import { MODELS, streamMessage, evalFormula } from "@/lib/ai-service"
 import { MODEL_ICONS } from "@/components/model-selector"
 import { cn } from "@/lib/utils"
 import { MultiRoomView } from "@/components/apps/multi-room-view"
+import { serializeSheetRoom } from "@/lib/room-documents"
 
 const COLS = Array.from({ length: 26 }, (_, i) => String.fromCharCode(65 + i))
 const ROWS = Array.from({ length: 100 }, (_, i) => i + 1)
+const SHEET_ROOM_STARTER = serializeSheetRoom({ A1: "Item", B1: "Quantity", C1: "Price" })
 
 export function SheetApp() {
   const { cells, setCell, setCellsBulk, activeModel, variants, apiKeys } = useSuite()
@@ -103,7 +105,7 @@ export function SheetApp() {
     setCellsBulk(sample)
   }
 
-  if (roomOpen) return <MultiRoomView label="Sheet" starter={"Item,Quantity,Price\n"} onClose={() => setRoomOpen(false)} />
+  if (roomOpen) return <MultiRoomView label="Sheet" variant="sheet" starter={SHEET_ROOM_STARTER} onClose={() => setRoomOpen(false)} />
 
   return (
     <div className="flex h-full min-w-0">
