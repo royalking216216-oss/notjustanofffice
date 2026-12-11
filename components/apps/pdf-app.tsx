@@ -8,7 +8,6 @@ import {
   FileText,
   FolderOpen,
   Highlighter,
-  MessageSquareText,
   Minus,
   Plus,
   Printer,
@@ -19,15 +18,14 @@ import {
   Users,
   X,
 } from "lucide-react"
-import { useSuite } from "@/components/suite-context"
 import { cn } from "@/lib/utils"
 import { MultiRoomView } from "@/components/apps/multi-room-view"
 import { serializePdfRoom } from "@/lib/room-documents"
 
 const SAMPLE_PAGES = [
   { title: "Cover page", lines: ["notjustanoffice", "The modern cloud office suite", "Product brief · 2026"] },
-  { title: "Overview", lines: ["One workspace. Every format.", "Documents, spreadsheets, presentations, projects, code, and PDFs — connected by one secure AI layer."] },
-  { title: "Security by design", lines: ["Your files stay yours.", "Server-side AI routing, protected imports, and read-only safeguards help keep sensitive work secure."] },
+  { title: "Overview", lines: ["One workspace. Every format.", "Documents, spreadsheets, presentations, projects, code, and PDFs — connected in one secure workspace."] },
+  { title: "Security by design", lines: ["Your files stay yours.", "Protected imports and read-only safeguards help keep sensitive work secure."] },
 ]
 
 const PDF_ROOM_STARTER = serializePdfRoom(
@@ -50,7 +48,6 @@ export function PdfApp() {
   const [highlightMode, setHighlightMode] = useState(false)
   const [saved, setSaved] = useState(false)
   const [roomOpen, setRoomOpen] = useState(false)
-  const { activeModel } = useSuite()
 
   const openFile = (file?: File) => {
     if (!file) return
@@ -106,7 +103,6 @@ export function PdfApp() {
           <span className="hidden items-center gap-1.5 rounded-full border border-emerald-400/20 bg-emerald-400/10 px-2 py-1 text-[10px] text-emerald-300 sm:flex"><ShieldCheck className="size-3" /> Protected workspace</span>
         </div>
         <div className="flex items-center gap-2">
-          <span className="hidden text-[11px] text-muted-foreground md:inline">AI: {activeModel === "openai" ? "ChatGPT" : activeModel === "anthropic" ? "Claude" : activeModel === "google" ? "Gemini" : "Grok"}</span>
           <button onClick={() => inputRef.current?.click()} className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"><FolderOpen className="size-3.5" /> Open PDF</button>
           <button onClick={() => setIsEditing((value) => !value)} className={cn("flex items-center gap-2 rounded-lg border px-3 py-2 text-xs transition-colors", isEditing ? "border-primary/50 bg-primary/10 text-primary" : "border-border text-muted-foreground hover:bg-accent hover:text-foreground")}><FileText className="size-3.5" /> {isEditing ? "Exit editor" : "Edit PDF"}</button>
           <button onClick={() => setRoomOpen(true)} className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"><Users className="size-3.5" /> Multi editor</button>
@@ -152,7 +148,7 @@ export function PdfApp() {
 
         <aside className="hidden w-64 shrink-0 flex-col border-l border-border bg-sidebar xl:flex">
           <div className="border-b border-border px-4 py-3"><p className="text-xs font-semibold">PDF tools</p><p className="mt-0.5 text-[11px] text-muted-foreground">Review and annotate safely</p></div>
-          <div className="flex flex-col gap-2 p-4"><button className="flex items-center gap-3 rounded-lg border border-border bg-card/50 p-3 text-left transition-colors hover:bg-accent"><Highlighter className="size-4 text-amber-300" /><span><span className="block text-xs font-medium">Highlight</span><span className="text-[10px] text-muted-foreground">Mark important text</span></span></button><button className="flex items-center gap-3 rounded-lg border border-border bg-card/50 p-3 text-left transition-colors hover:bg-accent"><StickyNote className="size-4 text-sky-300" /><span><span className="block text-xs font-medium">Add annotation</span><span className="text-[10px] text-muted-foreground">Keep a private note</span></span></button><button className="flex items-center gap-3 rounded-lg border border-border bg-card/50 p-3 text-left transition-colors hover:bg-accent"><MessageSquareText className="size-4 text-violet-300" /><span><span className="block text-xs font-medium">Ask AI about PDF</span><span className="text-[10px] text-muted-foreground">Summarize or explain</span></span></button></div>
+          <div className="flex flex-col gap-2 p-4"><button className="flex items-center gap-3 rounded-lg border border-border bg-card/50 p-3 text-left transition-colors hover:bg-accent"><Highlighter className="size-4 text-amber-300" /><span><span className="block text-xs font-medium">Highlight</span><span className="text-[10px] text-muted-foreground">Mark important text</span></span></button><button className="flex items-center gap-3 rounded-lg border border-border bg-card/50 p-3 text-left transition-colors hover:bg-accent"><StickyNote className="size-4 text-sky-300" /><span><span className="block text-xs font-medium">Add annotation</span><span className="text-[10px] text-muted-foreground">Keep a private note</span></span></button></div>
           <div className="mt-2 border-t border-border px-4 py-3"><p className="mb-2 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Notes</p><div className="flex gap-2"><input value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter") addNote() }} placeholder="Add a note..." className="min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-1.5 text-xs outline-none focus:border-primary" /><button onClick={addNote} className="rounded-md bg-primary px-2 text-xs text-primary-foreground">Add</button></div><div className="mt-3 flex flex-col gap-2">{notes.map((item, index) => <div key={`${item}-${index}`} className="flex gap-2 rounded-md bg-card p-2 text-[11px] text-muted-foreground"><StickyNote className="mt-0.5 size-3 shrink-0 text-sky-300" />{item}<button onClick={() => setNotes((items) => items.filter((_, i) => i !== index))} className="ml-auto self-start text-muted-foreground hover:text-foreground" aria-label="Remove note"><X className="size-3" /></button></div>)}</div></div>
           <div className="mt-auto border-t border-border p-4"><label className="flex items-center gap-2 rounded-md border border-border bg-background px-2 py-1.5"><Search className="size-3.5 text-muted-foreground" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search document" className="min-w-0 flex-1 bg-transparent text-xs outline-none" /></label><p className="mt-2 text-[10px] text-muted-foreground">{search ? `Searching for “${search}”` : "Search is ready"}</p></div>
         </aside>

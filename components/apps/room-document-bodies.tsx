@@ -2,7 +2,17 @@
 
 import { useMemo } from "react"
 import { Plus, X } from "lucide-react"
-import { createPdfBlockId, parsePdfRoom, parseSheetRoom, serializePdfRoom, serializeSheetRoom } from "@/lib/room-documents"
+import {
+  createPdfBlockId,
+  createRoomId,
+  parsePdfRoom,
+  parseSheetRoom,
+  parseSlideRoom,
+  serializePdfRoom,
+  serializeSheetRoom,
+  serializeSlideRoom,
+  type SlideRecord,
+} from "@/lib/room-documents"
 
 const SHEET_COLUMNS = Array.from({ length: 8 }, (_, i) => String.fromCharCode(65 + i))
 const SHEET_ROWS = Array.from({ length: 50 }, (_, i) => i + 1)
@@ -94,6 +104,93 @@ export function PdfRoomBody({ content, onChange }: RoomBodyProps) {
         >
           <Plus className="size-3.5" />
           Add text block
+        </button>
+      </div>
+    </div>
+  )
+}
+
+export function SlideRoomBody({ content, onChange }: RoomBodyProps) {
+  const slides = useMemo(() => parseSlideRoom(content), [content])
+
+  const updateSlides = (next: SlideRecord[]) => onChange(serializeSlideRoom(next))
+
+  const updateSlide = (id: string, patch: Partial<SlideRecord>) =>
+    updateSlides(slides.map((slide) => (slide.id === id ? { ...slide, ...patch } : slide)))
+
+  const removeSlide = (id: string) => updateSlides(slides.filter((slide) => slide.id !== id))
+
+  const addSlide = () =>
+    updateSlides([...slides, { id: createRoomId(), title: "New slide", bullets: ["Add your point here"] }])
+
+  return (
+    <div className="h-full min-h-0 overflow-auto bg-background p-6">
+      <div className="mx-auto flex max-w-3xl flex-col gap-4">
+        {slides.map((slide, index) => (
+          <section
+            key={slide.id}
+            aria-label={`Slide ${index + 1}`}
+            className="flex flex-col gap-3 rounded-xl border border-border bg-card p-6"
+          >
+            <div className="flex items-start gap-3">
+              <span className="pt-1.5 font-mono text-xs text-muted-foreground">{index + 1}</span>
+              <input
+                aria-label={`Slide ${index + 1} title`}
+                value={slide.title}
+                onChange={(event) => updateSlide(slide.id, { title: event.target.value })}
+                className="min-w-0 flex-1 rounded bg-transparent text-xl font-semibold tracking-tight text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+              />
+              <button
+                type="button"
+                onClick={() => removeSlide(slide.id)}
+                aria-label={`Remove slide ${index + 1}`}
+                className="flex size-7 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+              >
+                <X className="size-3.5" />
+              </button>
+            </div>
+            <ul className="flex flex-col gap-2 pl-7">
+              {slide.bullets.map((bullet, bulletIndex) => (
+                <li key={bulletIndex} className="flex items-center gap-2">
+                  <span className="size-1.5 shrink-0 rounded-full bg-primary" />
+                  <input
+                    aria-label={`Slide ${index + 1} bullet ${bulletIndex + 1}`}
+                    value={bullet}
+                    onChange={(event) => {
+                      const bullets = [...slide.bullets]
+                      bullets[bulletIndex] = event.target.value
+                      updateSlide(slide.id, { bullets })
+                    }}
+                    className="min-w-0 flex-1 rounded bg-transparent text-sm leading-6 text-foreground outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => updateSlide(slide.id, { bullets: slide.bullets.filter((_, i) => i !== bulletIndex) })}
+                    aria-label={`Remove bullet ${bulletIndex + 1} from slide ${index + 1}`}
+                    className="flex size-6 shrink-0 items-center justify-center rounded text-muted-foreground hover:bg-accent hover:text-foreground"
+                  >
+                    <X className="size-3" />
+                  </button>
+                </li>
+              ))}
+            </ul>
+            <button
+              type="button"
+              onClick={() => updateSlide(slide.id, { bullets: [...slide.bullets, "New point"] })}
+              className="flex items-center gap-2 self-start pl-7 text-xs text-muted-foreground hover:text-foreground"
+            >
+              <Plus className="size-3.5" />
+              Add bullet
+            </button>
+          </section>
+        ))}
+        <button
+          type="button"
+          onClick={addSlide}
+          className="flex items-center gap-2 self-start rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground hover:bg-accent hover:text-foreground"
+        >
+          <Plus className="size-3.5" />
+          Add slide
         </button>
       </div>
     </div>

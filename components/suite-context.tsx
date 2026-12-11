@@ -1,7 +1,6 @@
 "use client"
 
-import { createContext, useContext, useState, useCallback, useEffect, type ReactNode } from "react"
-import { type ModelId, type ApiKeys, EMPTY_KEYS, MODELS } from "@/lib/ai-service"
+import { createContext, useContext, useState, useCallback, type ReactNode } from "react"
 
 export type AppKey = "home" | "word" | "sheet" | "slide" | "pdf" | "visio" | "code" | "project"
 
@@ -25,14 +24,6 @@ export interface Slide {
 }
 
 interface SuiteState {
-  // ── AI routing ──
-  activeModel: ModelId
-  setActiveModel: (m: ModelId) => void
-  variants: Record<ModelId, string>
-  setVariant: (m: ModelId, v: string) => void
-  apiKeys: ApiKeys
-  setApiKey: (m: ModelId, key: string) => void
-
   // ── Navigation ──
   activeApp: AppKey
   setActiveApp: (a: AppKey) => void
@@ -63,37 +54,16 @@ interface SuiteState {
 
 const SuiteContext = createContext<SuiteState | null>(null)
 
-const DEFAULT_VARIANTS: Record<ModelId, string> = {
-  openai: MODELS.openai.variants[0].id,
-  anthropic: MODELS.anthropic.variants[0].id,
-  google: MODELS.google.variants[0].id,
-  xai: MODELS.xai.variants[0].id,
-}
-
 const STARTER_SLIDES: Slide[] = [
   {
     id: "s1",
     title: "notjustaslide",
-    bullets: ["A presentation that builds itself", "Powered by your chosen AI engine", "Outline → deck in one click"],
+    bullets: ["A presentation that builds itself", "Edit every slide in place", "Share the deck in a live room"],
   },
 ]
 
 export function SuiteProvider({ children }: { children: ReactNode }) {
-  const [activeModel, setActiveModel] = useState<ModelId>("anthropic")
-  const [variants, setVariants] = useState<Record<ModelId, string>>(DEFAULT_VARIANTS)
-  const [apiKeys, setApiKeys] = useState<ApiKeys>(EMPTY_KEYS)
   const [activeApp, setActiveApp] = useState<AppKey>("home")
-
-  useEffect(() => {
-    try {
-      const saved = window.sessionStorage.getItem("notjustanoffice-api-keys")
-      if (saved) setApiKeys({ ...EMPTY_KEYS, ...(JSON.parse(saved) as Partial<ApiKeys>) })
-    } catch {}
-  }, [])
-
-  useEffect(() => {
-    try { window.sessionStorage.setItem("notjustanoffice-api-keys", JSON.stringify(apiKeys)) } catch {}
-  }, [apiKeys])
 
   const [docContent, setDocContent] = useState<string>("")
   const [docTitle, setDocTitle] = useState<string>("Untitled document")
@@ -119,14 +89,6 @@ export function SuiteProvider({ children }: { children: ReactNode }) {
     setProjectTasks((prev) => prev.map((task) => (task.id === id ? { ...task, ...patch } : task)))
   }, [])
 
-  const setVariant = useCallback((m: ModelId, v: string) => {
-    setVariants((prev) => ({ ...prev, [m]: v }))
-  }, [])
-
-  const setApiKey = useCallback((m: ModelId, key: string) => {
-    setApiKeys((prev) => ({ ...prev, [m]: key }))
-  }, [])
-
   const setCell = useCallback((ref: string, value: string) => {
     setCells((prev) => {
       const next = { ...prev }
@@ -147,12 +109,6 @@ export function SuiteProvider({ children }: { children: ReactNode }) {
   return (
     <SuiteContext.Provider
       value={{
-        activeModel,
-        setActiveModel,
-        variants,
-        setVariant,
-        apiKeys,
-        setApiKey,
         activeApp,
         setActiveApp,
         docContent,

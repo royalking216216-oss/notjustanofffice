@@ -5,7 +5,7 @@ import useSWR from "swr"
 import { ArrowRight, Copy, Plus } from "lucide-react"
 import type { CodeRoom } from "@/lib/code-rooms"
 import { cn } from "@/lib/utils"
-import { PdfRoomBody, SheetRoomBody } from "@/components/apps/room-document-bodies"
+import { PdfRoomBody, SheetRoomBody, SlideRoomBody } from "@/components/apps/room-document-bodies"
 
 const roomStarter = `<!doctype html>\n<html lang="en">\n  <head><title>Shared room</title></head>\n  <body>\n    <h1>Shared HTML room</h1>\n    <p>Anyone with the room code can edit this document.</p>\n  </body>\n</html>`
 
@@ -14,7 +14,7 @@ const POLL_INTERVAL_MS = 2000
 const ROOM_CODE_LENGTH = 6
 
 type SaveStatus = "synced" | "pending" | "saving" | "error"
-export type RoomVariant = "html" | "text" | "sheet" | "pdf"
+export type RoomVariant = "html" | "text" | "sheet" | "pdf" | "slide"
 
 const saveLabels: Record<SaveStatus, string> = {
   synced: "All changes saved",
@@ -224,6 +224,7 @@ function RoomEditor({ code, variant, onLeave }: { code: string; variant: RoomVar
         <div className={cn("grid min-h-0 flex-1", isHtml && "md:grid-cols-2")}>
           {variant === "sheet" ? <SheetRoomBody content={content} onChange={handleChange} /> : null}
           {variant === "pdf" ? <PdfRoomBody content={content} onChange={handleChange} /> : null}
+          {variant === "slide" ? <SlideRoomBody content={content} onChange={handleChange} /> : null}
           {variant === "html" || variant === "text" ? (
             <textarea
               aria-label={isHtml ? "HTML source" : "Shared document text"}

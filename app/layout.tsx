@@ -9,9 +9,9 @@ const geistMono = Geist_Mono({
 })
 
 export const metadata: Metadata = {
-  title: 'notjustanoffice — One office, every AI model',
+  title: 'notjustanoffice — One office for documents, sheets, slides and PDFs',
   description:
-    'A premium cloud productivity suite with a universal AI router. Switch between ChatGPT, Claude, Gemini and Grok across documents, spreadsheets and presentations.',
+    'A premium cloud productivity suite for documents, spreadsheets, presentations, PDFs and planning, with shared multi-editor rooms.',
   generator: 'v0.app',
   icons: {
     icon: '/icon.png',
