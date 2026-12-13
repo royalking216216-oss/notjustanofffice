@@ -76,16 +76,20 @@ export function PdfRoomBody({ content, onChange }: RoomBodyProps) {
   const addBlock = () => onChange(serializePdfRoom([...blocks, { id: createPdfBlockId(), text: "" }]))
 
   return (
-    <div className="h-full min-h-0 overflow-auto bg-[#1b1b1d] p-6">
-      <div className="mx-auto flex max-w-3xl flex-col gap-3 rounded-sm bg-[#fcfcfa] p-10 text-[#242424] shadow-2xl">
-        {blocks.map((block) => (
+    <div className="h-full min-h-0 w-full overflow-auto bg-[#1b1b1d] px-6 pb-6 pt-0 md:px-8 md:pb-8">
+      <div className="mx-auto flex min-h-full w-full max-w-4xl flex-col gap-8 rounded-sm bg-[#fcfcfa] px-10 py-10 text-[#242424] shadow-2xl md:px-14 md:py-14">
+        <div className="flex items-center justify-between border-b border-[#deded9] pb-5 text-[10px] uppercase tracking-[0.2em] text-[#8c8c86]">
+          <span>notjustanoffice</span>
+          <span>1 / 3</span>
+        </div>
+        {blocks.map((block, index) => (
           <div key={block.id} className="flex items-start gap-2">
             <textarea
               aria-label="PDF text block"
               value={block.text}
-              rows={2}
+              rows={1}
               onChange={(event) => updateBlock(block.id, event.target.value)}
-              className="min-w-0 flex-1 resize-y rounded px-2 py-1 text-sm leading-7 text-[#474741] outline-none ring-1 ring-transparent focus:ring-primary"
+              className={`min-w-0 flex-1 resize-y rounded px-2 py-2 outline-none ring-1 ring-transparent focus:ring-primary ${index === 0 ? "text-4xl font-semibold tracking-tight md:text-5xl" : index === 1 ? "text-lg leading-8 text-[#666660] md:text-xl" : "text-lg leading-8 text-[#474741] md:text-xl"}`}
             />
             <button
               type="button"
