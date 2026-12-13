@@ -1,10 +1,8 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { FileText, Table2, Presentation, LayoutGrid, Settings, Sparkles, Code2, CalendarDays, FileKey2, AlertTriangle, Workflow } from "lucide-react"
+import { FileText, Table2, Presentation, LayoutGrid, Sparkles, Code2, CalendarDays, FileKey2, AlertTriangle, Workflow } from "lucide-react"
 import { useSuite, type AppKey } from "@/components/suite-context"
-import { ModelSelector } from "@/components/model-selector"
-import { SettingsDialog } from "@/components/settings-dialog"
 import { cn } from "@/lib/utils"
 
 const NAV: { key: AppKey; label: string; sub: string; icon: typeof FileText; color: string }[] = [
@@ -20,7 +18,6 @@ const NAV: { key: AppKey; label: string; sub: string; icon: typeof FileText; col
 
 export function SuiteShell({ children }: { children: React.ReactNode }) {
   const { activeApp, setActiveApp } = useSuite()
-  const [showSettings, setShowSettings] = useState(false)
   const [showProductNotice, setShowProductNotice] = useState(false)
 
   useEffect(() => {
@@ -45,17 +42,6 @@ export function SuiteShell({ children }: { children: React.ReactNode }) {
             notjustanoffice<span className="text-primary">.</span>
           </span>
         </button>
-
-        <div className="flex items-center gap-2">
-          <ModelSelector />
-          <button
-            onClick={() => setShowSettings(true)}
-            className="flex size-9 items-center justify-center rounded-full border border-border text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
-            aria-label="Settings"
-          >
-            <Settings className="size-4" />
-          </button>
-        </div>
       </header>
 
       <div className="flex min-h-0 flex-1">
@@ -93,7 +79,7 @@ export function SuiteShell({ children }: { children: React.ReactNode }) {
           })}
           <div className="mt-auto hidden lg:block">
             <div className="rounded-lg border border-border bg-card/50 p-3 text-[11px] leading-relaxed text-muted-foreground">
-              State persists across every app. Switch models anytime — your work stays put.
+              Your work stays saved across every app in the suite.
             </div>
           </div>
         </nav>
@@ -101,8 +87,6 @@ export function SuiteShell({ children }: { children: React.ReactNode }) {
         {/* Workspace */}
         <main className="min-w-0 flex-1 overflow-hidden">{children}</main>
       </div>
-
-      {showSettings && <SettingsDialog onClose={() => setShowSettings(false)} />}
 
       {showProductNotice && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="product-notice-title">
