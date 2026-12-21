@@ -1,6 +1,7 @@
 "use client"
 
-import { createContext, useContext, useState, useCallback, type ReactNode } from "react"
+import { createContext, useContext, useState, useCallback, useRef, type ReactNode } from "react"
+import { CODE_STARTER } from "@/lib/code-template"
 
 export type AppKey = "home" | "word" | "sheet" | "slide" | "pdf" | "visio" | "code" | "project"
 
@@ -27,6 +28,14 @@ interface SuiteState {
   // ── Navigation ──
   activeApp: AppKey
   setActiveApp: (a: AppKey) => void
+  codeContent: string
+  setCodeContent: (content: string) => void
+  codeMode: "single" | "multi" | null
+  setCodeMode: (mode: "single" | "multi" | null) => void
+  pendingCodeExitApp: AppKey | null
+  confirmCodeExit: (choice: "download" | "delete") => void
+  cancelCodeExit: () => void
+  registerRoomExitHandler: (handler: ((navigate: () => void) => void) | null) => void
 
   // ── notjustaword ──
   docContent: string
@@ -63,7 +72,50 @@ const STARTER_SLIDES: Slide[] = [
 ]
 
 export function SuiteProvider({ children }: { children: ReactNode }) {
-  const [activeApp, setActiveApp] = useState<AppKey>("home")
+  const [activeApp, setActiveAppState] = useState<AppKey>("home")
+  const [codeContent, setCodeContent] = useState(CODE_STARTER)
+  const [codeMode, setCodeMode] = useState<"single" | "multi" | null>(null)
+  const [pendingCodeExitApp, setPendingCodeExitApp] = useState<AppKey | null>(null)
+  const roomExitHandlerRef = useRef<((navigate: () => void) => void) | null>(null)
+
+  const registerRoomExitHandler = useCallback((handler: ((navigate: () => void) => void) | null) => {
+    roomExitHandlerRef.current = handler
+  }, [])
+
+  const setActiveApp = useCallback((app: AppKey) => {
+    if (app === activeApp) return
+    if (roomExitHandlerRef.current) {
+      roomExitHandlerRef.current(() => setActiveAppState(app))
+      return
+    }
+    if (activeApp === "code" && codeMode === "single") {
+      setPendingCodeExitApp(app)
+      return
+    }
+    setActiveAppState(app)
+  }, [activeApp, codeMode])
+
+  const confirmCodeExit = useCallback((choice: "download" | "delete") => {
+    if (!pendingCodeExitApp) return
+    if (choice === "download") {
+      const url = URL.createObjectURL(new Blob([codeContent], { type: "text/html;charset=utf-8" }))
+      const link = document.createElement("a")
+      link.href = url
+      link.download = "notjustacode.html"
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } else {
+      setCodeContent(CODE_STARTER)
+    }
+    const nextApp = pendingCodeExitApp
+    setPendingCodeExitApp(null)
+    setCodeMode(null)
+    setActiveAppState(nextApp)
+  }, [codeContent, pendingCodeExitApp])
+
+  const cancelCodeExit = useCallback(() => setPendingCodeExitApp(null), [])
 
   const [docContent, setDocContent] = useState<string>("")
   const [docTitle, setDocTitle] = useState<string>("Untitled document")
@@ -111,6 +163,14 @@ export function SuiteProvider({ children }: { children: ReactNode }) {
       value={{
         activeApp,
         setActiveApp,
+        codeContent,
+        setCodeContent,
+        codeMode,
+        setCodeMode,
+        pendingCodeExitApp,
+        confirmCodeExit,
+        cancelCodeExit,
+        registerRoomExitHandler,
         docContent,
         setDocContent,
         docTitle,

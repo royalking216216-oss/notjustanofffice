@@ -1,0 +1,1 @@
+export const CODE_STARTER = `<!doctype html>\n<html lang="en">\n  <head><title>notjustacode</title></head>\n  <body>\n    <h1>Build with HTML</h1>\n    <p>Edit this document and run the preview.</p>\n  </body>\n</html>`

@@ -1,9 +1,10 @@
 "use client"
 
-import { useDeferredValue, useRef, useState, type FormEvent } from "react"
+import { useDeferredValue, useEffect, useRef, useState, type FormEvent } from "react"
 import useSWR from "swr"
-import { ArrowRight, Copy, Plus } from "lucide-react"
+import { AlertTriangle, ArrowRight, Copy, Download, Plus, Trash2 } from "lucide-react"
 import type { CodeRoom } from "@/lib/code-rooms"
+import { useSuite } from "@/components/suite-context"
 import { cn } from "@/lib/utils"
 import { PdfRoomBody, SheetRoomBody, SlideRoomBody } from "@/components/apps/room-document-bodies"
 
@@ -23,7 +24,30 @@ const saveLabels: Record<SaveStatus, string> = {
   error: "Save failed",
 }
 
+const HEARTBEAT_INTERVAL_MS = 4000
+
+type RoomPresence = { activeCount: number }
+
 const buttonClass = "flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground hover:bg-accent disabled:opacity-50"
+
+function downloadRoomDocument(content: string, variant: RoomVariant, code: string) {
+  const structured = variant === "sheet" || variant === "pdf" || variant === "slide"
+  const fileContent = structured
+    ? JSON.stringify(content.split(/\r?\n/).flatMap((line) => {
+        try { return [JSON.parse(line)] } catch { return [] }
+      }), null, 2)
+    : content
+  const extension = variant === "html" ? "html" : variant === "text" ? "txt" : "json"
+  const mime = extension === "html" ? "text/html" : extension === "json" ? "application/json" : "text/plain"
+  const url = URL.createObjectURL(new Blob([fileContent], { type: `${mime};charset=utf-8` }))
+  const link = document.createElement("a")
+  link.href = url
+  link.download = `room-${code.toLowerCase()}.${extension}`
+  document.body.appendChild(link)
+  link.click()
+  link.remove()
+  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+}
 
 async function fetchRoom(url: string): Promise<CodeRoom> {
   const response = await fetch(url)
@@ -31,8 +55,20 @@ async function fetchRoom(url: string): Promise<CodeRoom> {
   return response.json()
 }
 
-export function MultiEditor({ variant = "html", starter = roomStarter }: { variant?: RoomVariant; starter?: string }) {
+export function MultiEditor({
+  variant = "html",
+  starter = roomStarter,
+  onRoomActiveChange,
+}: {
+  variant?: RoomVariant
+  starter?: string
+  onRoomActiveChange?: (active: boolean) => void
+}) {
   const [roomCode, setRoomCode] = useState<string | null>(null)
+
+  useEffect(() => {
+    onRoomActiveChange?.(Boolean(roomCode))
+  }, [onRoomActiveChange, roomCode])
 
   if (roomCode) return <RoomEditor key={roomCode} code={roomCode} variant={variant} onLeave={() => setRoomCode(null)} />
   return <RoomEntry starter={starter} onOpen={setRoomCode} />
@@ -114,10 +150,36 @@ function RoomEntry({ starter, onOpen }: { starter: string; onOpen: (code: string
 }
 
 function RoomEditor({ code, variant, onLeave }: { code: string; variant: RoomVariant; onLeave: () => void }) {
+  const { registerRoomExitHandler } = useSuite()
+  const [participantId] = useState(() => {
+    if (typeof window === "undefined") return crypto.randomUUID()
+    const storageKey = `notjustanoffice-room-${code}`
+    const existing = sessionStorage.getItem(storageKey)
+    if (existing) return existing
+    const created = crypto.randomUUID()
+    sessionStorage.setItem(storageKey, created)
+    return created
+  })
+  const [leaveWarning, setLeaveWarning] = useState(false)
+  const [leaveMessage, setLeaveMessage] = useState("")
+  const [leaving, setLeaving] = useState(false)
   const { data: room, error, mutate } = useSWR<CodeRoom>(
     `/api/code/rooms?code=${encodeURIComponent(code)}`,
     fetchRoom,
     { refreshInterval: POLL_INTERVAL_MS },
+  )
+  const { data: presence } = useSWR<RoomPresence>(
+    room ? `/api/code/room-presence?code=${encodeURIComponent(code)}&participant=${participantId}` : null,
+    async () => {
+      const response = await fetch("/api/code/room-presence", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ code, participantId }),
+      })
+      if (!response.ok) throw new Error(`Room presence failed with ${response.status}`)
+      return response.json()
+    },
+    { refreshInterval: HEARTBEAT_INTERVAL_MS, dedupingInterval: 0 },
   )
   // `draft` is what the editor shows while this person has unsaved edits.
   // `null` means the editor follows the shared room content from polling.
@@ -129,6 +191,8 @@ function RoomEditor({ code, variant, onLeave }: { code: string; variant: RoomVar
   const saveTimer = useRef<ReturnType<typeof setTimeout>>(undefined)
   // Saves run one at a time so each request's base matches what the server last merged.
   const saveQueue = useRef<Promise<void>>(Promise.resolve())
+  const pendingNavigationRef = useRef<(() => void) | null>(null)
+  const roomExitRequestRef = useRef<((navigate: () => void) => void) | null>(null)
 
   const isHtml = variant === "html"
   const content = draft ?? room?.content ?? ""
@@ -179,13 +243,65 @@ function RoomEditor({ code, variant, onLeave }: { code: string; variant: RoomVar
     saveTimer.current = setTimeout(() => queueSave(nextContent), SAVE_DELAY_MS)
   }
 
-  const leaveRoom = () => {
-    if (draftRef.current !== null) {
-      clearTimeout(saveTimer.current)
-      queueSave(draftRef.current)
+  const finishRoomLeave = async (action: "keep" | "delete", navigateAfterLeave?: () => void) => {
+    if (leaving) return
+    setLeaving(true)
+    setLeaveMessage("")
+    clearTimeout(saveTimer.current)
+    if (action === "keep" && draftRef.current !== null) queueSave(draftRef.current)
+    await saveQueue.current
+
+    if (action === "keep" && draftRef.current !== null) {
+      setLeaveMessage("Your latest changes could not be saved. Stay in the room and try again.")
+      setLeaving(false)
+      setLeaveWarning(true)
+      return
     }
-    onLeave()
+
+    const response = await fetch("/api/code/room-presence", {
+      method: "DELETE",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ code, participantId, action }),
+    }).catch(() => null)
+    if (!response?.ok) {
+      setLeaveMessage("Could not leave the room. Your document is still available; please try again.")
+      setLeaving(false)
+      setLeaveWarning(true)
+      return
+    }
+    if (navigateAfterLeave) navigateAfterLeave()
+    else onLeave()
   }
+
+  const dismissLeaveWarning = () => {
+    if (leaving) return
+    pendingNavigationRef.current = null
+    setLeaveWarning(false)
+    setLeaveMessage("")
+  }
+
+  const requestLeave = () => {
+    pendingNavigationRef.current = null
+    if ((presence?.activeCount ?? 0) <= 1) {
+      setLeaveWarning(true)
+      return
+    }
+    void finishRoomLeave("keep")
+  }
+
+  roomExitRequestRef.current = (navigate) => {
+    pendingNavigationRef.current = navigate
+    if ((presence?.activeCount ?? 0) <= 1) {
+      setLeaveWarning(true)
+      return
+    }
+    void finishRoomLeave("keep", navigate)
+  }
+
+  useEffect(() => {
+    registerRoomExitHandler((navigate) => roomExitRequestRef.current?.(navigate))
+    return () => registerRoomExitHandler(null)
+  }, [registerRoomExitHandler])
 
   const copyCode = () => {
     void navigator.clipboard?.writeText(code)
@@ -206,13 +322,67 @@ function RoomEditor({ code, variant, onLeave }: { code: string; variant: RoomVar
         </div>
         <div className="flex items-center gap-3">
           <p role="status" aria-live="polite" className={cn("text-xs", saveStatus === "error" ? "text-destructive" : "text-muted-foreground")}>
-            {saveLabels[saveStatus]}
+            {saveLabels[saveStatus]}{presence ? ` · ${presence.activeCount} active editor${presence.activeCount === 1 ? "" : "s"}` : " · Checking presence"}
           </p>
-          <button type="button" onClick={leaveRoom} className={buttonClass}>
+          <button type="button" onClick={requestLeave} disabled={leaving} className={buttonClass}>
             Leave room
           </button>
         </div>
       </header>
+
+      {leaveWarning ? (
+        <div
+          className="fixed inset-0 z-[60] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="room-leave-title"
+          aria-describedby="room-leave-description"
+          onClick={dismissLeaveWarning}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") dismissLeaveWarning()
+          }}
+        >
+          <section className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-start gap-4">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+                <AlertTriangle className="size-5" aria-hidden="true" />
+              </span>
+              <div>
+                <h2 id="room-leave-title" className="text-lg font-semibold">Leaving the last active editor?</h2>
+                <p id="room-leave-description" className="mt-2 text-sm leading-6 text-muted-foreground">
+                  Download a copy to keep this room, or delete its saved document and leave. The room is deleted only if no other editor is active when your choice is confirmed.
+                </p>
+                <p className="mt-2 text-xs text-muted-foreground">{presence?.activeCount ?? 1} active editor{presence?.activeCount === 1 ? "" : "s"} detected.</p>
+              </div>
+            </div>
+            {leaveMessage ? <p role="alert" className="mt-4 text-sm text-destructive">{leaveMessage}</p> : null}
+            <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                disabled={leaving}
+                onClick={() => void finishRoomLeave("delete", pendingNavigationRef.current ?? undefined)}
+                className="flex items-center justify-center gap-2 rounded-lg border border-destructive/40 px-4 py-2.5 text-sm font-medium text-destructive transition-colors hover:bg-destructive/10 disabled:opacity-50"
+              >
+                <Trash2 className="size-4" aria-hidden="true" />
+                {leaving ? "Leaving..." : "Delete & leave"}
+              </button>
+              <button
+                type="button"
+                autoFocus
+                disabled={leaving}
+                onClick={() => {
+                  downloadRoomDocument(content, variant, code)
+                  void finishRoomLeave("keep", pendingNavigationRef.current ?? undefined)
+                }}
+                className="flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
+              >
+                <Download className="size-4" aria-hidden="true" />
+                {leaving ? "Leaving..." : "Download & leave"}
+              </button>
+            </div>
+          </section>
+        </div>
+      ) : null}
 
       {error ? (
         <p role="alert" className="p-6 text-sm text-destructive">
