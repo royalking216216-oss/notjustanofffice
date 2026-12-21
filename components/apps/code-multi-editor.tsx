@@ -291,11 +291,7 @@ function RoomEditor({ code, variant, onLeave }: { code: string; variant: RoomVar
 
   roomExitRequestRef.current = (navigate) => {
     pendingNavigationRef.current = navigate
-    if ((presence?.activeCount ?? 0) <= 1) {
-      setLeaveWarning(true)
-      return
-    }
-    void finishRoomLeave("keep", navigate)
+    setLeaveWarning(true)
   }
 
   useEffect(() => {
@@ -348,9 +344,9 @@ function RoomEditor({ code, variant, onLeave }: { code: string; variant: RoomVar
                 <AlertTriangle className="size-5" aria-hidden="true" />
               </span>
               <div>
-                <h2 id="room-leave-title" className="text-lg font-semibold">Leaving the last active editor?</h2>
+                <h2 id="room-leave-title" className="text-lg font-semibold">Leaving this shared room?</h2>
                 <p id="room-leave-description" className="mt-2 text-sm leading-6 text-muted-foreground">
-                  Download a copy to keep this room, or delete its saved document and leave. The room is deleted only if no other editor is active when your choice is confirmed.
+                  Download a copy to keep this room, or delete its saved document and leave. Deletion only happens if no other editor is active when you confirm.
                 </p>
                 <p className="mt-2 text-xs text-muted-foreground">{presence?.activeCount ?? 1} active editor{presence?.activeCount === 1 ? "" : "s"} detected.</p>
               </div>
