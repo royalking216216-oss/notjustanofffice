@@ -17,7 +17,7 @@ const NAV: { key: AppKey; label: string; sub: string; icon: typeof FileText; col
 ]
 
 export function SuiteShell({ children }: { children: React.ReactNode }) {
-  const { activeApp, setActiveApp, pendingCodeExitApp, confirmCodeExit, cancelCodeExit } = useSuite()
+  const { activeApp, setActiveApp, pendingWorkspaceExitApp, confirmWorkspaceExit, cancelWorkspaceExit } = useSuite()
   const [showProductNotice, setShowProductNotice] = useState(false)
 
   useEffect(() => {
@@ -88,16 +88,16 @@ export function SuiteShell({ children }: { children: React.ReactNode }) {
         <main className="min-w-0 flex-1 overflow-hidden">{children}</main>
       </div>
 
-      {pendingCodeExitApp && (
+      {pendingWorkspaceExitApp && (
         <div
           className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
           role="alertdialog"
           aria-modal="true"
-          aria-labelledby="code-exit-title"
-          aria-describedby="code-exit-description"
-          onClick={cancelCodeExit}
+          aria-labelledby="workspace-exit-title"
+          aria-describedby="workspace-exit-description"
+          onClick={cancelWorkspaceExit}
           onKeyDown={(event) => {
-            if (event.key === "Escape") cancelCodeExit()
+            if (event.key === "Escape") cancelWorkspaceExit()
           }}
         >
           <section className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl" onClick={(event) => event.stopPropagation()}>
@@ -106,16 +106,16 @@ export function SuiteShell({ children }: { children: React.ReactNode }) {
                 <AlertTriangle className="size-5" aria-hidden="true" />
               </span>
               <div>
-                <h2 id="code-exit-title" className="text-lg font-semibold">Leaving the single editor?</h2>
-                <p id="code-exit-description" className="mt-2 text-sm leading-6 text-muted-foreground">
-                  Download your HTML to keep a separate copy, or delete the editor content before leaving.
+                <h2 id="workspace-exit-title" className="text-lg font-semibold">Leaving this workspace?</h2>
+                <p id="workspace-exit-description" className="mt-2 text-sm leading-6 text-muted-foreground">
+                  Download a backup of your current workspace data, or delete its current data before leaving.
                 </p>
               </div>
             </div>
             <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
               <button
                 type="button"
-                onClick={() => confirmCodeExit("delete")}
+                onClick={() => confirmWorkspaceExit("delete")}
                 className="flex items-center justify-center gap-2 rounded-lg border border-destructive/40 px-4 py-2.5 text-sm font-medium text-destructive transition-colors hover:bg-destructive/10"
               >
                 <Trash2 className="size-4" aria-hidden="true" />
@@ -124,7 +124,7 @@ export function SuiteShell({ children }: { children: React.ReactNode }) {
               <button
                 type="button"
                 autoFocus
-                onClick={() => confirmCodeExit("download")}
+                onClick={() => confirmWorkspaceExit("download")}
                 className="flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
               >
                 <Download className="size-4" aria-hidden="true" />

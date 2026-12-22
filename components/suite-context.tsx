@@ -32,9 +32,9 @@ interface SuiteState {
   setCodeContent: (content: string) => void
   codeMode: "single" | "multi" | null
   setCodeMode: (mode: "single" | "multi" | null) => void
-  pendingCodeExitApp: AppKey | null
-  confirmCodeExit: (choice: "download" | "delete") => void
-  cancelCodeExit: () => void
+  pendingWorkspaceExitApp: AppKey | null
+  confirmWorkspaceExit: (choice: "download" | "delete") => void
+  cancelWorkspaceExit: () => void
   registerRoomExitHandler: (handler: ((navigate: () => void) => void) | null) => void
 
   // ── notjustaword ──
@@ -75,7 +75,7 @@ export function SuiteProvider({ children }: { children: ReactNode }) {
   const [activeApp, setActiveAppState] = useState<AppKey>("home")
   const [codeContent, setCodeContent] = useState(CODE_STARTER)
   const [codeMode, setCodeMode] = useState<"single" | "multi" | null>(null)
-  const [pendingCodeExitApp, setPendingCodeExitApp] = useState<AppKey | null>(null)
+  const [pendingWorkspaceExitApp, setPendingWorkspaceExitApp] = useState<AppKey | null>(null)
   const roomExitHandlerRef = useRef<((navigate: () => void) => void) | null>(null)
 
   const registerRoomExitHandler = useCallback((handler: ((navigate: () => void) => void) | null) => {
@@ -88,34 +88,12 @@ export function SuiteProvider({ children }: { children: ReactNode }) {
       roomExitHandlerRef.current(() => setActiveAppState(app))
       return
     }
-    if (activeApp === "code" && codeMode === "single") {
-      setPendingCodeExitApp(app)
+    if (activeApp !== "home") {
+      setPendingWorkspaceExitApp(app)
       return
     }
     setActiveAppState(app)
-  }, [activeApp, codeMode])
-
-  const confirmCodeExit = useCallback((choice: "download" | "delete") => {
-    if (!pendingCodeExitApp) return
-    if (choice === "download") {
-      const url = URL.createObjectURL(new Blob([codeContent], { type: "text/html;charset=utf-8" }))
-      const link = document.createElement("a")
-      link.href = url
-      link.download = "notjustacode.html"
-      document.body.appendChild(link)
-      link.click()
-      link.remove()
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
-    } else {
-      setCodeContent(CODE_STARTER)
-    }
-    const nextApp = pendingCodeExitApp
-    setPendingCodeExitApp(null)
-    setCodeMode(null)
-    setActiveAppState(nextApp)
-  }, [codeContent, pendingCodeExitApp])
-
-  const cancelCodeExit = useCallback(() => setPendingCodeExitApp(null), [])
+  }, [activeApp])
 
   const [docContent, setDocContent] = useState<string>("")
   const [docTitle, setDocTitle] = useState<string>("Untitled document")
@@ -136,6 +114,51 @@ export function SuiteProvider({ children }: { children: ReactNode }) {
   const [slides, setSlides] = useState<Slide[]>(STARTER_SLIDES)
   const [activeSlide, setActiveSlide] = useState(0)
   const [projectTasks, setProjectTasks] = useState<ProjectTask[]>([])
+
+  const confirmWorkspaceExit = useCallback((choice: "download" | "delete") => {
+    if (!pendingWorkspaceExitApp) return
+    if (choice === "download") {
+      const workspaceData = {
+        app: activeApp,
+        exportedAt: new Date().toISOString(),
+        code: codeContent,
+        document: { title: docTitle, content: docContent },
+        spreadsheet: cells,
+        slides,
+        projectTasks,
+      }
+      const isCode = activeApp === "code"
+      const file = isCode
+        ? new Blob([codeContent], { type: "text/html;charset=utf-8" })
+        : new Blob([JSON.stringify(workspaceData, null, 2)], { type: "application/json;charset=utf-8" })
+      const url = URL.createObjectURL(file)
+      const link = document.createElement("a")
+      link.href = url
+      link.download = isCode ? "notjustacode.html" : `notjustanoffice-${activeApp}-workspace.json`
+      document.body.appendChild(link)
+      link.click()
+      link.remove()
+      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+    } else {
+      if (activeApp === "code") setCodeContent(CODE_STARTER)
+      if (activeApp === "word") {
+        setDocContent("")
+        setDocTitle("Untitled document")
+      }
+      if (activeApp === "sheet") setCells({})
+      if (activeApp === "slide") {
+        setSlides(STARTER_SLIDES)
+        setActiveSlide(0)
+      }
+      if (activeApp === "project") setProjectTasks([])
+    }
+    const nextApp = pendingWorkspaceExitApp
+    setPendingWorkspaceExitApp(null)
+    if (activeApp === "code") setCodeMode(null)
+    setActiveAppState(nextApp)
+  }, [activeApp, cells, codeContent, docContent, docTitle, pendingWorkspaceExitApp, projectTasks, slides])
+
+  const cancelWorkspaceExit = useCallback(() => setPendingWorkspaceExitApp(null), [])
 
   const updateProjectTask = useCallback((id: string, patch: Partial<ProjectTask>) => {
     setProjectTasks((prev) => prev.map((task) => (task.id === id ? { ...task, ...patch } : task)))
@@ -167,9 +190,9 @@ export function SuiteProvider({ children }: { children: ReactNode }) {
         setCodeContent,
         codeMode,
         setCodeMode,
-        pendingCodeExitApp,
-        confirmCodeExit,
-        cancelCodeExit,
+        pendingWorkspaceExitApp,
+        confirmWorkspaceExit,
+        cancelWorkspaceExit,
         registerRoomExitHandler,
         docContent,
         setDocContent,
