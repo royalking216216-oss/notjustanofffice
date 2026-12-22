@@ -4,11 +4,13 @@ import { useMemo, useState } from "react"
 import { ArrowLeft, Code2, Copy, Download, Eye, FileCode2, Maximize2, Monitor, Play, Plus, Smartphone, Tablet, TerminalSquare, Users } from "lucide-react"
 import { cn } from "@/lib/utils"
 import { MultiEditor } from "@/components/apps/code-multi-editor"
+import { CODE_STARTER } from "@/lib/code-template"
+import { useSuite } from "@/components/suite-context"
 
 type PreviewKind = "web"
 type Device = "phone" | "tablet" | "desktop"
 
-const starter = `<!doctype html>\n<html lang="en">\n  <head><title>notjustacode</title></head>\n  <body>\n    <h1>Build with HTML</h1>\n    <p>Edit this document and run the preview.</p>\n  </body>\n</html>`
+const starter = CODE_STARTER
 
 function runPythonPreview(source: string) {
   const variables = new Map<string, unknown>()
@@ -61,20 +63,23 @@ const codeModes: Array<{ id: CodeMode; title: string; description: string; icon:
 ]
 
 export function CodeApp() {
-  const [mode, setMode] = useState<CodeMode | null>(null)
+  const { codeMode: mode, setCodeMode: setMode } = useSuite()
+  const [roomActive, setRoomActive] = useState(false)
 
   if (!mode) return <ModeChooser onSelect={setMode} />
 
   return (
     <div className="flex h-full min-h-0 flex-col bg-background">
       <div className="flex shrink-0 items-center gap-3 border-b border-border px-4 py-2">
-        <button type="button" onClick={() => setMode(null)} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-xs text-muted-foreground hover:bg-accent">
-          <ArrowLeft className="size-3.5" />
-          Change editor
-        </button>
+        {!(mode === "multi" && roomActive) ? (
+          <button type="button" onClick={() => setMode(null)} className="flex items-center gap-2 rounded-md px-2 py-1.5 text-xs text-muted-foreground hover:bg-accent">
+            <ArrowLeft className="size-3.5" />
+            Change editor
+          </button>
+        ) : null}
         <span className="text-xs text-muted-foreground">{mode === "single" ? "Single editor" : "Multi editor"}</span>
       </div>
-      <div className="flex min-h-0 flex-1 flex-col">{mode === "single" ? <SingleEditor /> : <MultiEditor />}</div>
+      <div className="flex min-h-0 flex-1 flex-col">{mode === "single" ? <SingleEditor /> : <MultiEditor onRoomActiveChange={setRoomActive} />}</div>
     </div>
   )
 }
@@ -102,7 +107,7 @@ function ModeChooser({ onSelect }: { onSelect: (mode: CodeMode) => void }) {
 }
 
 function SingleEditor() {
-  const [code, setCode] = useState(starter)
+  const { codeContent: code, setCodeContent: setCode } = useSuite()
   const [kind, setKind] = useState<PreviewKind>("web")
   const [device, setDevice] = useState<Device>("desktop")
   const [split, setSplit] = useState(true)

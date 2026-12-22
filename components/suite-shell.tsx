@@ -1,7 +1,7 @@
 "use client"
 
 import { useEffect, useState } from "react"
-import { FileText, Table2, Presentation, LayoutGrid, Sparkles, Code2, CalendarDays, FileKey2, AlertTriangle, Workflow } from "lucide-react"
+import { FileText, Table2, Presentation, LayoutGrid, Sparkles, Code2, CalendarDays, FileKey2, AlertTriangle, Workflow, Download, Trash2 } from "lucide-react"
 import { useSuite, type AppKey } from "@/components/suite-context"
 import { cn } from "@/lib/utils"
 
@@ -17,7 +17,7 @@ const NAV: { key: AppKey; label: string; sub: string; icon: typeof FileText; col
 ]
 
 export function SuiteShell({ children }: { children: React.ReactNode }) {
-  const { activeApp, setActiveApp } = useSuite()
+  const { activeApp, setActiveApp, pendingWorkspaceExitApp, confirmWorkspaceExit, cancelWorkspaceExit } = useSuite()
   const [showProductNotice, setShowProductNotice] = useState(false)
 
   useEffect(() => {
@@ -87,6 +87,53 @@ export function SuiteShell({ children }: { children: React.ReactNode }) {
         {/* Workspace */}
         <main className="min-w-0 flex-1 overflow-hidden">{children}</main>
       </div>
+
+      {pendingWorkspaceExitApp && (
+        <div
+          className="fixed inset-0 z-[80] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm"
+          role="alertdialog"
+          aria-modal="true"
+          aria-labelledby="workspace-exit-title"
+          aria-describedby="workspace-exit-description"
+          onClick={cancelWorkspaceExit}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") cancelWorkspaceExit()
+          }}
+        >
+          <section className="w-full max-w-md rounded-2xl border border-border bg-card p-6 shadow-2xl" onClick={(event) => event.stopPropagation()}>
+            <div className="flex items-start gap-4">
+              <span className="flex size-10 shrink-0 items-center justify-center rounded-full bg-destructive/10 text-destructive">
+                <AlertTriangle className="size-5" aria-hidden="true" />
+              </span>
+              <div>
+                <h2 id="workspace-exit-title" className="text-lg font-semibold">Leaving this workspace?</h2>
+                <p id="workspace-exit-description" className="mt-2 text-sm leading-6 text-muted-foreground">
+                  Download a backup of your current workspace data, or delete its current data before leaving.
+                </p>
+              </div>
+            </div>
+            <div className="mt-6 flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+              <button
+                type="button"
+                onClick={() => confirmWorkspaceExit("delete")}
+                className="flex items-center justify-center gap-2 rounded-lg border border-destructive/40 px-4 py-2.5 text-sm font-medium text-destructive transition-colors hover:bg-destructive/10"
+              >
+                <Trash2 className="size-4" aria-hidden="true" />
+                Delete &amp; leave
+              </button>
+              <button
+                type="button"
+                autoFocus
+                onClick={() => confirmWorkspaceExit("download")}
+                className="flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90"
+              >
+                <Download className="size-4" aria-hidden="true" />
+                Download &amp; leave
+              </button>
+            </div>
+          </section>
+        </div>
+      )}
 
       {showProductNotice && (
         <div className="fixed inset-0 z-[70] flex items-center justify-center bg-black/70 p-4 backdrop-blur-sm" role="dialog" aria-modal="true" aria-labelledby="product-notice-title">

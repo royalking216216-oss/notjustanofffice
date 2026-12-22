@@ -48,6 +48,7 @@ export function PdfApp() {
   const [highlightMode, setHighlightMode] = useState(false)
   const [saved, setSaved] = useState(false)
   const [roomOpen, setRoomOpen] = useState(false)
+  const [roomActive, setRoomActive] = useState(false)
 
   const openFile = (file?: File) => {
     if (!file) return
@@ -103,7 +104,7 @@ export function PdfApp() {
         <div className="flex items-center gap-2">
           <button onClick={() => inputRef.current?.click()} className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"><FolderOpen className="size-3.5" /> Open PDF</button>
           <button onClick={() => setIsEditing((value) => !value)} className={cn("flex items-center gap-2 rounded-lg border px-3 py-2 text-xs transition-colors", isEditing ? "border-primary/50 bg-primary/10 text-primary" : "border-border text-muted-foreground hover:bg-accent hover:text-foreground")}><FileText className="size-3.5" /> {isEditing ? "Exit editor" : "Edit PDF"}</button>
-          <button onClick={() => setRoomOpen((open) => !open)} aria-pressed={roomOpen} className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"><Users className="size-3.5" /> Multi editor</button>
+          <button onClick={() => setRoomOpen((open) => !open)} disabled={roomActive} aria-pressed={roomOpen} title={roomActive ? "Leave the room before closing the multi editor" : undefined} className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground disabled:cursor-not-allowed disabled:opacity-50"><Users className="size-3.5" /> Multi editor</button>
           <button onClick={downloadCopy} className="flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"><Download className="size-3.5" /> Download</button>
         </div>
       </header>
@@ -129,7 +130,7 @@ export function PdfApp() {
           </div>
           {roomOpen ? (
             <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-              <MultiEditor variant="pdf" starter={PDF_ROOM_STARTER} />
+              <MultiEditor variant="pdf" starter={PDF_ROOM_STARTER} onRoomActiveChange={setRoomActive} />
             </div>
           ) : (
             <>

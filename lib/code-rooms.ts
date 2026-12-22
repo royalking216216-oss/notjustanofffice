@@ -23,6 +23,7 @@ const ROOM_CODE_LENGTH = 6
 const ROOM_CODE_PATTERN = /^[ABCDEFGHJKLMNPQRSTUVWXYZ23456789]{6}$/
 const UNIQUE_VIOLATION_CODE = "23505"
 const MAX_CODE_ATTEMPTS = 5
+const PRESENCE_TTL_SECONDS = 15
 
 const differ = new diff_match_patch()
 
@@ -94,6 +95,73 @@ export async function saveCodeRoomEdit(code: string, baseContent: string, edited
     )
     await client.query("COMMIT")
     return toCodeRoom(rows[0])
+  } catch (error) {
+    await client.query("ROLLBACK")
+    throw error
+  } finally {
+    client.release()
+  }
+}
+
+export type RoomLeaveResult = { deleted: boolean; activeCount: number }
+
+export async function registerCodeRoomPresence(code: string, participantId: string) {
+  const client = await pool.connect()
+  try {
+    await client.query("BEGIN")
+    const { rows: rooms } = await client.query("SELECT code FROM code_rooms WHERE code = $1 FOR UPDATE", [code])
+    if (!rooms[0]) {
+      await client.query("ROLLBACK")
+      return null
+    }
+    await client.query(
+      "DELETE FROM code_room_presence WHERE room_code = $1 AND last_seen < now() - ($2::int * interval '1 second')",
+      [code, PRESENCE_TTL_SECONDS],
+    )
+    await client.query(
+      "INSERT INTO code_room_presence (room_code, participant_id, last_seen) VALUES ($1, $2, now()) ON CONFLICT (room_code, participant_id) DO UPDATE SET last_seen = now()",
+      [code, participantId],
+    )
+    const { rows } = await client.query<{ count: string }>(
+      "SELECT count(*)::text AS count FROM code_room_presence WHERE room_code = $1 AND last_seen >= now() - ($2::int * interval '1 second')",
+      [code, PRESENCE_TTL_SECONDS],
+    )
+    await client.query("COMMIT")
+    return Number(rows[0]?.count ?? 0)
+  } catch (error) {
+    await client.query("ROLLBACK")
+    throw error
+  } finally {
+    client.release()
+  }
+}
+
+export async function leaveCodeRoom(code: string, participantId: string, action: "keep" | "delete"): Promise<RoomLeaveResult | null> {
+  const client = await pool.connect()
+  try {
+    await client.query("BEGIN")
+    const { rows: rooms } = await client.query("SELECT code FROM code_rooms WHERE code = $1 FOR UPDATE", [code])
+    if (!rooms[0]) {
+      await client.query("ROLLBACK")
+      return null
+    }
+    await client.query(
+      "DELETE FROM code_room_presence WHERE room_code = $1 AND last_seen < now() - ($2::int * interval '1 second')",
+      [code, PRESENCE_TTL_SECONDS],
+    )
+    await client.query("DELETE FROM code_room_presence WHERE room_code = $1 AND participant_id = $2", [code, participantId])
+    const { rows } = await client.query<{ count: string }>(
+      "SELECT count(*)::text AS count FROM code_room_presence WHERE room_code = $1 AND last_seen >= now() - ($2::int * interval '1 second')",
+      [code, PRESENCE_TTL_SECONDS],
+    )
+    const activeCount = Number(rows[0]?.count ?? 0)
+    const deleted = action === "delete" && activeCount === 0
+    if (deleted) {
+      await client.query("DELETE FROM code_room_presence WHERE room_code = $1", [code])
+      await client.query("DELETE FROM code_rooms WHERE code = $1", [code])
+    }
+    await client.query("COMMIT")
+    return { deleted, activeCount }
   } catch (error) {
     await client.query("ROLLBACK")
     throw error
