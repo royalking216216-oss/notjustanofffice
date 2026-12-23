@@ -1,5 +1,5 @@
 import { Analytics } from '@vercel/analytics/next'
-import type { Metadata } from 'next'
+import type { Metadata, Viewport } from 'next'
 import { Geist_Mono } from 'next/font/google'
 import './globals.css'
 
@@ -12,11 +12,22 @@ export const metadata: Metadata = {
   title: 'notjustanoffice — One office for documents, sheets, slides and PDFs',
   description:
     'A premium cloud productivity suite for documents, spreadsheets, presentations, PDFs and planning, with shared multi-editor rooms.',
+  applicationName: 'notjustanoffice',
+  appleWebApp: {
+    capable: true,
+    title: 'notjustanoffice',
+    statusBarStyle: 'black-translucent',
+  },
   generator: 'v0.app',
   icons: {
     icon: '/icon.png',
     apple: '/icon.png',
   },
+}
+
+export const viewport: Viewport = {
+  themeColor: '#0e0e10',
+  colorScheme: 'dark',
 }
 
 export default function RootLayout({
