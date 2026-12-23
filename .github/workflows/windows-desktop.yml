@@ -6,12 +6,14 @@ on:
     branches:
       - main
       - "v0/**"
+    tags:
+      - "v*"
     paths:
       - "desktop/**"
       - ".github/workflows/windows-desktop.yml"
 
 permissions:
-  contents: read
+  contents: write
 
 jobs:
   build-windows:
@@ -44,3 +46,13 @@ jobs:
           name: notjustanoffice-windows-setup
           path: desktop/release/*.exe
           if-no-files-found: error
+
+      - name: Publish GitHub release
+        if: startsWith(github.ref, 'refs/tags/v')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: desktop/release/*.exe
+          body: |
+            Windows desktop installer for notjustanoffice. Requires 64-bit Windows 10 or later.
+            The app opens https://v0-notjustanoffice.vercel.app, so site updates ship automatically.
+            The installer is not code-signed, so Windows SmartScreen may warn on first launch: choose More info, then Run anyway.
