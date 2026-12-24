@@ -17,3 +17,6 @@ node_modules
 
 # Desktop app build output
 desktop/release/
+
+# Local promo video render workspace
+.promo-work/

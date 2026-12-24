@@ -12,6 +12,7 @@ import {
   Smartphone,
   Tablet,
 } from "lucide-react"
+import { TourVideo } from "@/components/apps/tour-video"
 
 const DESKTOP_VERSION = "1.1.0"
 const RELEASE_BASE = `https://github.com/royalking216216-oss/notjustanofffice/releases/download/v${DESKTOP_VERSION}`
@@ -219,6 +220,8 @@ export function DownloadApp() {
             </div>
           </div>
         </section>
+
+        <TourVideo />
 
         <section aria-labelledby="supported-devices" className="mt-4 rounded-2xl border border-border bg-card/60 p-6">
           <div className="flex flex-wrap items-end justify-between gap-2">
