@@ -10,10 +10,13 @@ import { ProjectApp } from "@/components/apps/project-app"
 import { CodeApp } from "@/components/apps/code-app"
 import { PdfApp } from "@/components/apps/pdf-app"
 import { VisioApp } from "@/components/apps/visio-app"
+import { DownloadApp } from "@/components/apps/download-app"
 
 function Workspace() {
   const { activeApp } = useSuite()
   switch (activeApp) {
+    case "download":
+      return <DownloadApp />
     case "word":
       return <WordApp />
     case "sheet":

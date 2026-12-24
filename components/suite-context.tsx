@@ -3,7 +3,7 @@
 import { createContext, useContext, useState, useCallback, useRef, type ReactNode } from "react"
 import { CODE_STARTER } from "@/lib/code-template"
 
-export type AppKey = "home" | "word" | "sheet" | "slide" | "pdf" | "visio" | "code" | "project"
+export type AppKey = "home" | "word" | "sheet" | "slide" | "pdf" | "visio" | "code" | "project" | "download"
 
 export interface ProjectTask {
   id: string
@@ -86,6 +86,11 @@ export function SuiteProvider({ children }: { children: ReactNode }) {
     if (app === activeApp) return
     if (roomExitHandlerRef.current) {
       roomExitHandlerRef.current(() => setActiveAppState(app))
+      return
+    }
+    // The download page is a utility screen, not a workspace, so it never triggers the workspace exit prompt.
+    if (app === "download" || activeApp === "download") {
+      setActiveAppState(app)
       return
     }
     if (activeApp !== "home") {
