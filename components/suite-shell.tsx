@@ -3,7 +3,6 @@
 import { useEffect, useState } from "react"
 import { FileText, Table2, Presentation, LayoutGrid, Sparkles, Code2, CalendarDays, FileKey2, AlertTriangle, Workflow, Download, Trash2 } from "lucide-react"
 import { useSuite, type AppKey } from "@/components/suite-context"
-import { PwaInstallButton } from "@/components/pwa-install"
 import { cn } from "@/lib/utils"
 
 const NAV: { key: AppKey; label: string; sub: string; icon: typeof FileText; color: string }[] = [
@@ -27,6 +26,12 @@ export function SuiteShell({ children }: { children: React.ReactNode }) {
     if (!hasSeenNotice) setShowProductNotice(true)
   }, [])
 
+  useEffect(() => {
+    if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {})
+    }
+  }, [])
+
   const dismissProductNotice = () => {
     document.cookie = "notjustanoffice-product-notice=seen; Max-Age=31536000; Path=/; SameSite=Lax"
     setShowProductNotice(false)
@@ -44,7 +49,6 @@ export function SuiteShell({ children }: { children: React.ReactNode }) {
             notjustanoffice<span className="text-primary">.</span>
           </span>
         </button>
-        <PwaInstallButton />
       </header>
 
       <div className="flex min-h-0 flex-1">

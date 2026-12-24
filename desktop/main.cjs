@@ -45,6 +45,22 @@ function isAppUrl(rawUrl) {
   }
 }
 
+function configureMenu() {
+  if (process.platform !== "darwin") {
+    Menu.setApplicationMenu(null)
+    return
+  }
+  // macOS needs an application menu for standard shortcuts such as Cmd+C, Cmd+V, Cmd+Q and window management.
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      { role: "appMenu" },
+      { role: "editMenu" },
+      { role: "viewMenu" },
+      { role: "windowMenu" },
+    ]),
+  )
+}
+
 function createWindow() {
   const win = new BrowserWindow({
     width: 1360,
@@ -53,7 +69,7 @@ function createWindow() {
     minHeight: 600,
     title: "notjustanoffice",
     backgroundColor: "#0e0e10",
-    icon: path.join(__dirname, "assets", "icon.ico"),
+    ...(process.platform === "darwin" ? {} : { icon: path.join(__dirname, "assets", "icon.ico") }),
     autoHideMenuBar: true,
     show: false,
     webPreferences: {
@@ -104,7 +120,7 @@ if (!hasSingleInstanceLock) {
 
   app.whenReady().then(() => {
     app.setAppUserModelId(APP_USER_MODEL_ID)
-    Menu.setApplicationMenu(null)
+    configureMenu()
 
     session.defaultSession.setPermissionRequestHandler((_webContents, permission, callback, details) => {
       const origin = details?.requestingUrl ? new URL(details.requestingUrl).origin : ""

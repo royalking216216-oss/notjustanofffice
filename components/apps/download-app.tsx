@@ -1,40 +1,94 @@
 "use client"
 
 import {
-  AppWindow,
-  CheckCircle2,
+  Apple,
+  Check,
   Download,
+  ExternalLink,
+  Globe,
   Laptop,
+  Monitor,
   ShieldAlert,
   Smartphone,
   Tablet,
 } from "lucide-react"
-import { usePwaInstall } from "@/components/use-pwa-install"
 
-const WINDOWS_INSTALLER_URL =
-  "https://github.com/royalking216216-oss/notjustanofffice/releases/download/v1.0.0/notjustanoffice-1.0.0-windows-setup.exe"
+const DESKTOP_VERSION = "1.1.0"
+const RELEASE_BASE = `https://github.com/royalking216216-oss/notjustanofffice/releases/download/v${DESKTOP_VERSION}`
+const WINDOWS_INSTALLER_URL = `${RELEASE_BASE}/notjustanoffice-${DESKTOP_VERSION}-windows-setup.exe`
+const MAC_INSTALLER_URL = `${RELEASE_BASE}/notjustanoffice-${DESKTOP_VERSION}-mac-universal.dmg`
 
-const INSTALL_STEPS = [
+const DOWNLOADS = [
   {
-    icon: Laptop,
-    title: "Windows or Mac",
-    body: "Open this page in Chrome or Edge, then choose Install app in the address bar or browser menu.",
+    key: "windows",
+    icon: Monitor,
+    title: "Windows",
+    description: "Desktop app for Windows 10 and 11 with its own window, taskbar icon, and Start-menu shortcut.",
+    meta: ["Windows 10 / 11", "64-bit", "v1.1.0"],
+    buttonLabel: "Download for Windows",
+    buttonDetail: ".exe installer",
+    href: WINDOWS_INSTALLER_URL,
+    warning:
+      "Windows may show a SmartScreen warning because the installer is not code-signed. Choose More info, then Run anyway.",
   },
   {
-    icon: Smartphone,
-    title: "Android",
-    body: "In Chrome, open the menu and tap Install app or Add to Home screen.",
+    key: "macos",
+    icon: Apple,
+    title: "macOS",
+    description: "Universal desktop app for Apple silicon and Intel Macs, with native menus and a Dock icon.",
+    meta: ["macOS 12 or later", "Apple silicon + Intel", "v1.1.0"],
+    buttonLabel: "Download for Mac",
+    buttonDetail: ".dmg installer",
+    href: MAC_INSTALLER_URL,
+    warning:
+      "On first launch, right-click the app and choose Open — or approve it in System Settings → Privacy & Security → Open Anyway.",
+  },
+]
+
+const DEVICES = [
+  {
+    icon: Monitor,
+    device: "Windows PCs",
+    requirement: "Windows 10 or 11, 64-bit",
+    download: "Desktop app (.exe)",
+    web: true,
+    note: "Own window and Start-menu shortcut",
+  },
+  {
+    icon: Apple,
+    device: "Mac computers",
+    requirement: "macOS 12 Monterey or later",
+    download: "Desktop app (.dmg)",
+    web: true,
+    note: "Universal — Apple silicon and Intel",
   },
   {
     icon: Tablet,
-    title: "iPhone or iPad",
-    body: "In Safari, tap Share, then Add to Home Screen.",
+    device: "iPhone and iPad",
+    requirement: "iOS 16 or later",
+    download: null,
+    web: true,
+    note: "Use Safari and add it to your Home Screen",
+  },
+  {
+    icon: Smartphone,
+    device: "Android phones and tablets",
+    requirement: "Android 10 or later",
+    download: null,
+    web: true,
+    note: "Use Chrome and add it to your Home Screen",
+  },
+  {
+    icon: Laptop,
+    device: "Chromebooks and Linux",
+    requirement: "Any modern browser",
+    download: null,
+    web: true,
+    note: "Use the full web app — nothing to install",
   },
 ]
 
 export function DownloadApp() {
-  const { canInstall, isInstalled, install } = usePwaInstall()
-
   return (
     <div className="h-full overflow-auto scroll-thin">
       <div className="mx-auto max-w-5xl px-6 py-10 lg:py-14">
@@ -44,119 +98,193 @@ export function DownloadApp() {
             download
           </span>
           <h1 className="mt-4 text-balance text-3xl font-semibold tracking-tight lg:text-4xl">
-            Take notjustanoffice with you.
+            One office. Every device.
           </h1>
           <p className="mt-3 max-w-2xl text-pretty leading-relaxed text-muted-foreground">
-            Two ways to use it like a real app: install the Windows desktop app, or add notjustanoffice to your home
-            screen or dock on any device. Both open the same suite, so your documents and live rooms are always where
-            you left them.
+            Get the full notjustanoffice experience as a desktop app on Windows or macOS — or open the web app on
+            any device, with every workspace and live room included.
           </p>
         </header>
 
-        <div className="mt-8 grid gap-4 lg:grid-cols-2">
-          <article className="flex flex-col rounded-2xl border border-border bg-card p-6">
-            <div className="flex items-start justify-between gap-3">
-              <span className="flex size-11 items-center justify-center rounded-xl bg-primary/15 text-primary">
-                <AppWindow className="size-5" />
+        <section aria-label="Desktop downloads" className="mt-8 grid gap-4 lg:grid-cols-2">
+          {DOWNLOADS.map((download) => {
+            const Icon = download.icon
+            return (
+              <article key={download.key} className="flex flex-col rounded-2xl border border-border bg-card p-6">
+                <div className="flex items-start justify-between gap-3">
+                  <span className="flex size-11 items-center justify-center rounded-xl bg-primary/15 text-primary">
+                    <Icon className="size-5" />
+                  </span>
+                  <span className="rounded-full border border-border px-2.5 py-1 text-[11px] text-muted-foreground">
+                    Desktop app
+                  </span>
+                </div>
+
+                <h2 className="mt-5 text-xl font-semibold tracking-tight">{download.title}</h2>
+                <p className="mt-2 text-sm leading-relaxed text-muted-foreground">{download.description}</p>
+
+                <div className="mt-5 flex flex-wrap gap-2 text-xs text-muted-foreground">
+                  {download.meta.map((item) => (
+                    <span key={item} className="rounded-lg border border-border bg-background/40 px-2.5 py-1">
+                      {item}
+                    </span>
+                  ))}
+                </div>
+
+                <a
+                  href={download.href}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="mt-6 flex h-12 w-full items-center justify-center gap-2 whitespace-nowrap rounded-xl bg-primary px-4 text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
+                >
+                  <Download className="size-4 shrink-0" />
+                  {download.buttonLabel}
+                  <span className="hidden font-normal text-primary-foreground/70 sm:inline">{download.buttonDetail}</span>
+                </a>
+
+                <div className="mt-4 flex gap-2.5 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-xs leading-relaxed text-amber-200">
+                  <ShieldAlert className="mt-0.5 size-4 shrink-0 text-amber-300" />
+                  <p>{download.warning}</p>
+                </div>
+              </article>
+            )
+          })}
+        </section>
+
+        <section aria-label="Web app" className="mt-4 rounded-2xl border border-border bg-card p-6">
+          <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
+            <div className="flex items-start gap-4">
+              <span className="flex size-11 shrink-0 items-center justify-center rounded-xl bg-primary/15 text-primary">
+                <Globe className="size-5" />
               </span>
-              <span className="rounded-full border border-border px-2.5 py-1 text-[11px] text-muted-foreground">
-                v1.0.0
-              </span>
+              <div>
+                <div className="flex flex-wrap items-center gap-2">
+                  <h2 className="text-xl font-semibold tracking-tight">Web app</h2>
+                  <span className="rounded-full border border-primary/25 bg-primary/10 px-2.5 py-0.5 text-[11px] font-medium text-primary">
+                    Nothing to install
+                  </span>
+                </div>
+                <p className="mt-2 max-w-2xl text-sm leading-relaxed text-muted-foreground">
+                  Not ready to download, or on a phone, tablet, Chromebook, or Linux? Open the full suite in any
+                  modern browser — all seven workspaces, formula evaluation, file import, and shared live rooms are
+                  there.
+                </p>
+                <ul className="mt-4 flex flex-wrap gap-x-5 gap-y-2 text-xs text-muted-foreground">
+                  {["Works on any OS", "Same files and live rooms", "Always up to date"].map((item) => (
+                    <li key={item} className="flex items-center gap-1.5">
+                      <Check className="size-3.5 text-primary" />
+                      {item}
+                    </li>
+                  ))}
+                </ul>
+              </div>
             </div>
 
-            <h2 className="mt-5 text-xl font-semibold tracking-tight">Windows desktop app</h2>
-            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              A dedicated window for notjustanoffice with its own desktop and Start-menu shortcut. Site updates arrive
-              automatically, so there is nothing to reinstall later.
-            </p>
-
-            <div className="mt-5 flex flex-wrap gap-2 text-xs text-muted-foreground">
-              <span className="rounded-lg border border-border bg-background/40 px-2.5 py-1">Windows 10 or 11</span>
-              <span className="rounded-lg border border-border bg-background/40 px-2.5 py-1">64-bit</span>
-              <span className="rounded-lg border border-border bg-background/40 px-2.5 py-1">116 MB</span>
-              <span className="rounded-lg border border-border bg-background/40 px-2.5 py-1">Internet required</span>
-            </div>
-
-            <a
-              href={WINDOWS_INSTALLER_URL}
-              target="_blank"
-              rel="noopener noreferrer"
-              className="mt-6 flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
-            >
-              <Download className="size-4" />
-              Download for Windows (.exe)
-            </a>
-
-            <div className="mt-4 flex gap-2.5 rounded-xl border border-amber-400/30 bg-amber-400/10 p-3 text-xs leading-relaxed text-amber-200">
-              <ShieldAlert className="mt-0.5 size-4 shrink-0 text-amber-300" />
-              <p>
-                Windows may show a SmartScreen warning because the installer is not code-signed. Choose{" "}
-                <span className="font-semibold">More info</span>, then <span className="font-semibold">Run anyway</span>.
+            <div className="flex shrink-0 flex-col gap-3 sm:flex-row lg:flex-col">
+              <a
+                href="/"
+                target="_blank"
+                rel="noopener"
+                className="flex h-11 items-center justify-center gap-2 rounded-xl border border-border bg-background/40 px-4 text-sm font-medium text-foreground transition-colors hover:border-primary/50 hover:bg-primary/5"
+              >
+                <Globe className="size-4 text-primary" />
+                Open web app
+                <ExternalLink className="size-3.5 text-muted-foreground" />
+              </a>
+              <p className="max-w-44 text-center text-[11px] leading-relaxed text-muted-foreground sm:text-left lg:text-center">
+                On phones, use your browser menu to add it to your Home Screen.
               </p>
             </div>
-          </article>
+          </div>
+        </section>
 
-          <article className="flex flex-col rounded-2xl border border-border bg-card p-6">
-            <div className="flex items-start justify-between gap-3">
-              <span className="flex size-11 items-center justify-center rounded-xl bg-primary/15 text-primary">
-                <Smartphone className="size-5" />
-              </span>
-              <span className="rounded-full border border-border px-2.5 py-1 text-[11px] text-muted-foreground">
-                Free
-              </span>
+        <section aria-labelledby="supported-devices" className="mt-4 rounded-2xl border border-border bg-card/60 p-6">
+          <div className="flex flex-wrap items-end justify-between gap-2">
+            <div>
+              <h2 id="supported-devices" className="text-lg font-semibold tracking-tight">
+                Supported devices
+              </h2>
+              <p className="mt-1 text-sm text-muted-foreground">
+                Desktop downloads are available for Windows and Mac. Everything else uses the web app.
+              </p>
             </div>
+            <span className="rounded-full border border-border px-2.5 py-1 text-[11px] text-muted-foreground">
+              {DEVICES.length} device types
+            </span>
+          </div>
 
-            <h2 className="mt-5 text-xl font-semibold tracking-tight">Installable app</h2>
-            <p className="mt-2 text-sm leading-relaxed text-muted-foreground">
-              Add notjustanoffice to your phone, tablet, or another computer. It gets its own icon, opens full-screen
-              without the browser bars, and stays in sync with everything else.
-            </p>
-
-            <div className="mt-5">
-              {isInstalled ? (
-                <div className="flex h-11 w-full items-center justify-center gap-2 rounded-xl border border-primary/30 bg-primary/10 text-sm font-medium text-primary">
-                  <CheckCircle2 className="size-4" />
-                  App installed on this device
-                </div>
-              ) : canInstall ? (
-                <button
-                  type="button"
-                  onClick={install}
-                  className="flex h-11 w-full items-center justify-center gap-2 rounded-xl bg-primary text-sm font-semibold text-primary-foreground transition-opacity hover:opacity-90"
-                >
-                  <Download className="size-4" />
-                  Install app on this device
-                </button>
-              ) : (
-                <div className="rounded-xl border border-dashed border-border bg-background/40 p-3 text-xs leading-relaxed text-muted-foreground">
-                  Open this page in Chrome, Edge, or Safari, then install it from the browser&apos;s menu using the
-                  steps below.
-                </div>
-              )}
-            </div>
-
-            <ul className="mt-5 grid gap-3 sm:grid-cols-3 lg:grid-cols-1 xl:grid-cols-3">
-              {INSTALL_STEPS.map((step) => {
-                const Icon = step.icon
-                return (
-                  <li key={step.title} className="rounded-xl border border-border/70 bg-background/40 p-3">
-                    <Icon className="size-4 text-primary" />
-                    <p className="mt-2 text-xs font-medium text-foreground">{step.title}</p>
-                    <p className="mt-1 text-[11px] leading-relaxed text-muted-foreground">{step.body}</p>
-                  </li>
-                )
-              })}
-            </ul>
-          </article>
-        </div>
+          <div className="mt-5 overflow-x-auto">
+            <table className="w-full min-w-[640px] border-collapse text-left text-sm">
+              <caption className="sr-only">Download availability and web support by device</caption>
+              <thead>
+                <tr className="border-b border-border text-xs text-muted-foreground">
+                  <th scope="col" className="pb-3 pr-4 font-medium">
+                    Device
+                  </th>
+                  <th scope="col" className="pb-3 pr-4 font-medium">
+                    Requirements
+                  </th>
+                  <th scope="col" className="pb-3 pr-4 font-medium">
+                    Desktop download
+                  </th>
+                  <th scope="col" className="pb-3 pr-4 font-medium">
+                    Web app
+                  </th>
+                  <th scope="col" className="pb-3 font-medium">
+                    Good to know
+                  </th>
+                </tr>
+              </thead>
+              <tbody>
+                {DEVICES.map((device) => {
+                  const Icon = device.icon
+                  return (
+                    <tr key={device.device} className="border-b border-border/60 last:border-0">
+                      <th scope="row" className="py-3.5 pr-4 font-medium text-foreground">
+                        <span className="flex items-center gap-2.5">
+                          <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
+                            <Icon className="size-3.5" />
+                          </span>
+                          {device.device}
+                        </span>
+                      </th>
+                      <td className="py-3.5 pr-4 text-xs text-muted-foreground">{device.requirement}</td>
+                      <td className="py-3.5 pr-4">
+                        {device.download ? (
+                          <span className="inline-flex items-center gap-1.5 rounded-full border border-primary/30 bg-primary/10 px-2.5 py-1 text-[11px] font-medium text-primary">
+                            <Download className="size-3" />
+                            {device.download}
+                          </span>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">Not available</span>
+                        )}
+                      </td>
+                      <td className="py-3.5 pr-4">
+                        {device.web ? (
+                          <span className="inline-flex items-center gap-1.5 text-xs text-foreground">
+                            <Check className="size-3.5 text-primary" />
+                            Full web app
+                          </span>
+                        ) : (
+                          <span className="text-xs text-muted-foreground">Not available</span>
+                        )}
+                      </td>
+                      <td className="py-3.5 text-xs text-muted-foreground">{device.note}</td>
+                    </tr>
+                  )
+                })}
+              </tbody>
+            </table>
+          </div>
+        </section>
 
         <div className="mt-4 flex items-center gap-2.5 rounded-2xl border border-border bg-card/50 px-4 py-3 text-xs text-muted-foreground">
           <span className="flex size-7 shrink-0 items-center justify-center rounded-lg bg-primary/10 text-primary">
             <Download className="size-3.5" />
           </span>
           <p>
-            The desktop installer opens the live notjustanoffice site, so improvements to documents, sheets, slides,
-            and rooms appear without downloading a new version.
+            The Windows and Mac apps open the live notjustanoffice site, so improvements to documents, sheets, slides,
+            diagrams, code, plans, and rooms appear without downloading a new version.
           </p>
         </div>
       </div>
