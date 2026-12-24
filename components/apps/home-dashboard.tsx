@@ -2,6 +2,7 @@
 
 import { FileText, Table2, Presentation, ArrowRight, FileKey2, CalendarDays, Code2, Zap, ShieldCheck, Workflow } from "lucide-react"
 import { useSuite, type AppKey } from "@/components/suite-context"
+import { TourVideo } from "@/components/apps/tour-video"
 
 const CARDS: {
   key: AppKey
@@ -83,6 +84,8 @@ export function HomeDashboard() {
           Documents, spreadsheets, presentations, PDFs, planning, diagrams, and code in one free suite. Share any
           document in a live room with a code, and everyone edits the same copy.
         </p>
+
+        <TourVideo />
 
         <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <div className="col-span-full flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/20 bg-primary/5 px-4 py-3">
