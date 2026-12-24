@@ -14,6 +14,7 @@ const NAV: { key: AppKey; label: string; sub: string; icon: typeof FileText; col
   { key: "visio", label: "notjustanvisio", sub: "Diagrams + vectors", icon: Workflow, color: "#5eead4" },
   { key: "project", label: "notjustanplan premium pro", sub: "Planning", icon: CalendarDays, color: "#a78bfa" },
   { key: "code", label: "notjustacode", sub: "HTML + Preview", icon: Code2, color: "#67e8f9" },
+  { key: "download", label: "download", sub: "Desktop + web app", icon: Download, color: "#5fc6e0" },
 ]
 
 export function SuiteShell({ children }: { children: React.ReactNode }) {
@@ -23,6 +24,12 @@ export function SuiteShell({ children }: { children: React.ReactNode }) {
   useEffect(() => {
     const hasSeenNotice = document.cookie.split("; ").some((cookie) => cookie.startsWith("notjustanoffice-product-notice="))
     if (!hasSeenNotice) setShowProductNotice(true)
+  }, [])
+
+  useEffect(() => {
+    if (process.env.NODE_ENV === "production" && "serviceWorker" in navigator) {
+      navigator.serviceWorker.register("/sw.js").catch(() => {})
+    }
   }, [])
 
   const dismissProductNotice = () => {

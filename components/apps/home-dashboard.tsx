@@ -80,15 +80,15 @@ export function HomeDashboard() {
           <span className="text-muted-foreground">Every document, in one place.</span>
         </h1>
         <p className="mt-4 max-w-xl text-pretty leading-relaxed text-muted-foreground">
-          Documents, spreadsheets, presentations, PDFs, planning, diagrams, and code in one suite. Share any document
-          in a live room with a code, and everyone edits the same copy.
+          Documents, spreadsheets, presentations, PDFs, planning, diagrams, and code in one free suite. Share any
+          document in a live room with a code, and everyone edits the same copy.
         </p>
 
         <div className="mt-8 grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
           <div className="col-span-full flex flex-wrap items-center justify-between gap-3 rounded-2xl border border-primary/20 bg-primary/5 px-4 py-3">
             <div className="flex items-center gap-3">
               <span className="flex size-8 items-center justify-center rounded-lg bg-primary/15 text-primary"><Zap className="size-4" /></span>
-              <div><p className="text-sm font-medium">Start with a workspace</p><p className="text-xs text-muted-foreground">Your work stays in one shared suite.</p></div>
+              <div><p className="text-sm font-medium">Start with a workspace</p><p className="text-xs text-muted-foreground">Your work stays in one shared suite — free to use.</p></div>
             </div>
             <span className="flex items-center gap-1.5 text-xs text-emerald-300"><ShieldCheck className="size-3.5" /> Private by default</span>
           </div>
