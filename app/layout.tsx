@@ -9,9 +9,9 @@ const geistMono = Geist_Mono({
 })
 
 export const metadata: Metadata = {
-  title: 'notjustanoffice — One office for documents, sheets, slides and PDFs',
+  title: 'notjustanoffice — Free office for documents, sheets, slides and PDFs',
   description:
-    'A premium cloud productivity suite for documents, spreadsheets, presentations, PDFs and planning, with shared multi-editor rooms.',
+    'A free cloud productivity suite for documents, spreadsheets, presentations, PDFs, code and planning, with shared multi-editor rooms.',
   applicationName: 'notjustanoffice',
   appleWebApp: {
     capable: true,

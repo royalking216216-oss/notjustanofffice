@@ -6,7 +6,7 @@ export default function manifest(): MetadataRoute.Manifest {
     name: "notjustanoffice",
     short_name: "notjustanoffice",
     description:
-      "A premium cloud productivity suite for documents, spreadsheets, presentations, PDFs and planning, with shared multi-editor rooms.",
+      "A free cloud productivity suite for documents, spreadsheets, presentations, PDFs, code and planning, with shared multi-editor rooms.",
     start_url: "/",
     scope: "/",
     display: "standalone",
