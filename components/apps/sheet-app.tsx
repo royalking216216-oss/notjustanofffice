@@ -1,9 +1,10 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { TableProperties, Users } from "lucide-react"
+import { Download, TableProperties, Users } from "lucide-react"
 import { useSuite } from "@/components/suite-context"
 import { evalFormula } from "@/lib/formula"
+import { downloadBlob, evaluateSheet, sheetToCsv } from "@/lib/export-formats"
 import { cn } from "@/lib/utils"
 import { MultiRoomView } from "@/components/apps/multi-room-view"
 import { serializeSheetRoom } from "@/lib/room-documents"
@@ -36,6 +37,11 @@ export function SheetApp() {
     }
     return resolve
   }, [cells])
+
+  const downloadCsv = () => {
+    const file = sheetToCsv(cells, evaluateSheet(cells))
+    downloadBlob(new Blob([file], { type: "text/csv;charset=utf-8" }), "notjustaexcel.csv")
+  }
 
   const populateSheet = () => {
     const startRow = parseInt(selected.match(/\d+/)?.[0] ?? "1", 10)
@@ -86,6 +92,13 @@ export function SheetApp() {
             className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           >
             <Users className="size-3.5" /> <span className="hidden sm:inline">Multi editor</span>
+          </button>
+          <button
+            type="button"
+            onClick={downloadCsv}
+            className="flex items-center gap-1.5 rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
+          >
+            <Download className="size-3.5" /> Download CSV
           </button>
         </div>
 

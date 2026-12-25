@@ -2,6 +2,8 @@
 
 import { createContext, useContext, useState, useCallback, useRef, type ReactNode } from "react"
 import { CODE_STARTER } from "@/lib/code-template"
+import { DEFAULT_DIAGRAM_SHAPES, downloadWorkspaceExport, type DiagramShape } from "@/lib/export-formats"
+import { SEED_PROJECT_TASKS } from "@/lib/project-seed"
 
 export type AppKey = "home" | "word" | "sheet" | "slide" | "pdf" | "visio" | "code" | "project" | "download"
 
@@ -59,6 +61,10 @@ interface SuiteState {
   projectTasks: ProjectTask[]
   setProjectTasks: (tasks: ProjectTask[]) => void
   updateProjectTask: (id: string, patch: Partial<ProjectTask>) => void
+
+  // ── notjustanvisio ──
+  diagramShapes: DiagramShape[]
+  setDiagramShapes: (shapes: DiagramShape[]) => void
 }
 
 const SuiteContext = createContext<SuiteState | null>(null)
@@ -118,32 +124,22 @@ export function SuiteProvider({ children }: { children: ReactNode }) {
 
   const [slides, setSlides] = useState<Slide[]>(STARTER_SLIDES)
   const [activeSlide, setActiveSlide] = useState(0)
-  const [projectTasks, setProjectTasks] = useState<ProjectTask[]>([])
+  const [projectTasks, setProjectTasks] = useState<ProjectTask[]>(SEED_PROJECT_TASKS)
+  const [diagramShapes, setDiagramShapes] = useState<DiagramShape[]>(DEFAULT_DIAGRAM_SHAPES)
 
-  const confirmWorkspaceExit = useCallback((choice: "download" | "delete") => {
+  const confirmWorkspaceExit = useCallback(async (choice: "download" | "delete") => {
     if (!pendingWorkspaceExitApp) return
-    if (choice === "download") {
-      const workspaceData = {
+    if (choice === "download" && activeApp !== "home" && activeApp !== "download") {
+      await downloadWorkspaceExport({
         app: activeApp,
-        exportedAt: new Date().toISOString(),
-        code: codeContent,
-        document: { title: docTitle, content: docContent },
-        spreadsheet: cells,
-        slides,
+        codeContent,
+        docContent,
+        docTitle,
+        cells,
+        slides: slides.length ? slides : STARTER_SLIDES,
         projectTasks,
-      }
-      const isCode = activeApp === "code"
-      const file = isCode
-        ? new Blob([codeContent], { type: "text/html;charset=utf-8" })
-        : new Blob([JSON.stringify(workspaceData, null, 2)], { type: "application/json;charset=utf-8" })
-      const url = URL.createObjectURL(file)
-      const link = document.createElement("a")
-      link.href = url
-      link.download = isCode ? "notjustacode.html" : `notjustanoffice-${activeApp}-workspace.json`
-      document.body.appendChild(link)
-      link.click()
-      link.remove()
-      window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+        shapes: diagramShapes,
+      })
     } else {
       if (activeApp === "code") setCodeContent(CODE_STARTER)
       if (activeApp === "word") {
@@ -155,13 +151,14 @@ export function SuiteProvider({ children }: { children: ReactNode }) {
         setSlides(STARTER_SLIDES)
         setActiveSlide(0)
       }
-      if (activeApp === "project") setProjectTasks([])
+      if (activeApp === "project") setProjectTasks(SEED_PROJECT_TASKS)
+      if (activeApp === "visio") setDiagramShapes(DEFAULT_DIAGRAM_SHAPES)
     }
     const nextApp = pendingWorkspaceExitApp
     setPendingWorkspaceExitApp(null)
     if (activeApp === "code") setCodeMode(null)
     setActiveAppState(nextApp)
-  }, [activeApp, cells, codeContent, docContent, docTitle, pendingWorkspaceExitApp, projectTasks, slides])
+  }, [activeApp, cells, codeContent, diagramShapes, docContent, docTitle, pendingWorkspaceExitApp, projectTasks, slides])
 
   const cancelWorkspaceExit = useCallback(() => setPendingWorkspaceExitApp(null), [])
 
@@ -214,6 +211,8 @@ export function SuiteProvider({ children }: { children: ReactNode }) {
         projectTasks,
         setProjectTasks,
         updateProjectTask,
+        diagramShapes,
+        setDiagramShapes,
       }}
     >
       {children}

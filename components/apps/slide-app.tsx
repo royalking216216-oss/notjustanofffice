@@ -1,8 +1,9 @@
 "use client"
 
 import { useState } from "react"
-import { Plus, Trash2, Presentation, Upload, FilePlus2, Users } from "lucide-react"
+import { Download, Plus, Trash2, Presentation, Upload, FilePlus2, Users } from "lucide-react"
 import { useSuite, type Slide } from "@/components/suite-context"
+import { buildSlidesPptx, downloadBlob } from "@/lib/export-formats"
 import { MultiRoomView } from "@/components/apps/multi-room-view"
 import { serializeSlideRoom } from "@/lib/room-documents"
 import { cn } from "@/lib/utils"
@@ -14,7 +15,18 @@ const SLIDE_ROOM_STARTER = serializeSlideRoom([
 export function SlideApp() {
   const { slides, setSlides, activeSlide, setActiveSlide, updateSlide } = useSuite()
   const [roomOpen, setRoomOpen] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const current = slides[activeSlide]
+
+  const downloadPptx = async () => {
+    if (exporting) return
+    setExporting(true)
+    try {
+      downloadBlob(await buildSlidesPptx(slides), "notjustaslide.pptx")
+    } finally {
+      setExporting(false)
+    }
+  }
 
   const importSlides = async (file: File) => {
     const text = await file.text()
@@ -105,6 +117,14 @@ export function SlideApp() {
             className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
           >
             <Users className="size-3.5" /> <span className="hidden sm:inline">Multi editor</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => void downloadPptx()}
+            disabled={exporting}
+            className="flex items-center gap-1.5 rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
+          >
+            <Download className="size-3.5" /> {exporting ? "Preparing…" : "Download PPTX"}
           </button>
         </div>
 

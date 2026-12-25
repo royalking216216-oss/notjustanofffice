@@ -7,6 +7,8 @@ import type { CodeRoom } from "@/lib/code-rooms"
 import { useSuite } from "@/components/suite-context"
 import { cn } from "@/lib/utils"
 import { PdfRoomBody, SheetRoomBody, SlideRoomBody } from "@/components/apps/room-document-bodies"
+import { parsePdfRoom, parseSheetRoom, parseSlideRoom } from "@/lib/room-documents"
+import { buildPdfBlob, buildSlidesPptx, downloadBlob, sheetToCsv } from "@/lib/export-formats"
 
 const roomStarter = `<!doctype html>\n<html lang="en">\n  <head><title>Shared room</title></head>\n  <body>\n    <h1>Shared HTML room</h1>\n    <p>Anyone with the room code can edit this document.</p>\n  </body>\n</html>`
 
@@ -30,23 +32,30 @@ type RoomPresence = { activeCount: number }
 
 const buttonClass = "flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs text-muted-foreground hover:bg-accent disabled:opacity-50"
 
-function downloadRoomDocument(content: string, variant: RoomVariant, code: string) {
-  const structured = variant === "sheet" || variant === "pdf" || variant === "slide"
-  const fileContent = structured
-    ? JSON.stringify(content.split(/\r?\n/).flatMap((line) => {
-        try { return [JSON.parse(line)] } catch { return [] }
-      }), null, 2)
-    : content
-  const extension = variant === "html" ? "html" : variant === "text" ? "txt" : "json"
-  const mime = extension === "html" ? "text/html" : extension === "json" ? "application/json" : "text/plain"
-  const url = URL.createObjectURL(new Blob([fileContent], { type: `${mime};charset=utf-8` }))
-  const link = document.createElement("a")
-  link.href = url
-  link.download = `room-${code.toLowerCase()}.${extension}`
-  document.body.appendChild(link)
-  link.click()
-  link.remove()
-  window.setTimeout(() => URL.revokeObjectURL(url), 1000)
+async function downloadRoomDocument(content: string, variant: RoomVariant, code: string) {
+  const name = `room-${code.toLowerCase()}`
+  if (variant === "sheet") {
+    downloadBlob(new Blob([sheetToCsv(parseSheetRoom(content))], { type: "text/csv;charset=utf-8" }), `${name}.csv`)
+    return
+  }
+  if (variant === "slide") {
+    const slides = parseSlideRoom(content)
+    downloadBlob(
+      await buildSlidesPptx(slides.length ? slides : [{ id: "room", title: "Shared deck", bullets: [] }]),
+      `${name}.pptx`,
+    )
+    return
+  }
+  if (variant === "pdf") {
+    const lines = parsePdfRoom(content).map((block) => block.text.trim()).filter(Boolean)
+    downloadBlob(await buildPdfBlob(lines.length ? [{ title: "Shared PDF document", lines }] : []), `${name}.pdf`)
+    return
+  }
+  if (variant === "html") {
+    downloadBlob(new Blob([content], { type: "text/html;charset=utf-8" }), `${name}.html`)
+    return
+  }
+  downloadBlob(new Blob([content], { type: "text/plain;charset=utf-8" }), `${name}.txt`)
 }
 
 async function fetchRoom(url: string): Promise<CodeRoom> {
@@ -367,8 +376,9 @@ function RoomEditor({ code, variant, onLeave }: { code: string; variant: RoomVar
                 autoFocus
                 disabled={leaving}
                 onClick={() => {
-                  downloadRoomDocument(content, variant, code)
-                  void finishRoomLeave("keep", pendingNavigationRef.current ?? undefined)
+                  void downloadRoomDocument(content, variant, code).then(() =>
+                    finishRoomLeave("keep", pendingNavigationRef.current ?? undefined),
+                  )
                 }}
                 className="flex items-center justify-center gap-2 rounded-lg bg-primary px-4 py-2.5 text-sm font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-50"
               >

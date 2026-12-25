@@ -3,10 +3,8 @@
 import { useMemo, useState } from "react"
 import { ArrowDown, ArrowLeft, ArrowRight, ArrowUp, Circle, Diamond, Download, Grid3X3, MousePointer2, Minus, Plus, Redo2, Square, StickyNote, Type, Undo2, Workflow, ZoomIn, ZoomOut } from "lucide-react"
 import { useSuite } from "@/components/suite-context"
+import { diagramToSvg, downloadBlob, type DiagramShape } from "@/lib/export-formats"
 import { cn } from "@/lib/utils"
-
-type ShapeKind = "process" | "decision" | "note" | "circle"
-type Shape = { id: number; kind: ShapeKind; x: number; y: number; label: string; color: string }
 
 const TOOLS = [
   { kind: "select", label: "Select", icon: MousePointer2 },
@@ -17,25 +15,17 @@ const TOOLS = [
   { kind: "text", label: "Text", icon: Type },
 ] as const
 
-const INITIAL_SHAPES: Shape[] = [
-  { id: 1, kind: "process", x: 120, y: 90, label: "Customer request", color: "#5eead4" },
-  { id: 2, kind: "decision", x: 380, y: 90, label: "Review details", color: "#a78bfa" },
-  { id: 3, kind: "process", x: 640, y: 90, label: "Approve & deliver", color: "#67e8f9" },
-  { id: 4, kind: "note", x: 380, y: 290, label: "Add owner + due date", color: "#fbbf24" },
-]
-
 export function VisioApp() {
-  const { setActiveApp } = useSuite()
+  const { setActiveApp, diagramShapes: shapes, setDiagramShapes: setShapes } = useSuite()
   const [tool, setTool] = useState<(typeof TOOLS)[number]["kind"]>("select")
-  const [shapes, setShapes] = useState<Shape[]>(INITIAL_SHAPES)
   const [selectedId, setSelectedId] = useState(1)
   const [zoom, setZoom] = useState(100)
   const [snap, setSnap] = useState(true)
-  const [history, setHistory] = useState<Shape[][]>([])
-  const [future, setFuture] = useState<Shape[][]>([])
+  const [history, setHistory] = useState<DiagramShape[][]>([])
+  const [future, setFuture] = useState<DiagramShape[][]>([])
   const selected = shapes.find((shape) => shape.id === selectedId)
 
-  const updateShapes = (next: Shape[]) => {
+  const updateShapes = (next: DiagramShape[]) => {
     setHistory((items) => [...items.slice(-19), shapes])
     setFuture([])
     setShapes(next)
@@ -44,7 +34,7 @@ export function VisioApp() {
   const addShape = () => {
     if (tool === "select" || tool === "text") return
     const id = Date.now()
-    const kind = tool as ShapeKind
+    const kind = tool as DiagramShape["kind"]
     updateShapes([...shapes, { id, kind, x: 180 + (shapes.length % 3) * 250, y: 420 + Math.floor(shapes.length / 3) * 130, label: kind === "decision" ? "New decision" : kind === "note" ? "New note" : "New shape", color: kind === "note" ? "#fbbf24" : kind === "decision" ? "#a78bfa" : "#5eead4" }])
     setSelectedId(id)
     setTool("select")
@@ -66,20 +56,13 @@ export function VisioApp() {
     setFuture((items) => items.slice(0, -1))
   }
 
-  const updateSelected = (patch: Partial<Shape>) => {
+  const updateSelected = (patch: Partial<DiagramShape>) => {
     if (!selected) return
     updateShapes(shapes.map((shape) => shape.id === selected.id ? { ...shape, ...patch } : shape))
   }
 
   const exportDiagram = () => {
-    const content = `<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="700"><rect width="100%" height="100%" fill="#111827"/>${shapes.map((shape) => `<text x="${shape.x}" y="${shape.y}" fill="white" font-family="Arial">${shape.label}</text>`).join("")}</svg>`
-    const blob = new Blob([content], { type: "image/svg+xml" })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement("a")
-    link.href = url
-    link.download = "notjustanvisio-diagram.svg"
-    link.click()
-    URL.revokeObjectURL(url)
+    downloadBlob(new Blob([diagramToSvg(shapes)], { type: "image/svg+xml;charset=utf-8" }), "notjustanvisio-diagram.svg")
   }
 
   const connectors = useMemo(() => [[180, 122, 380, 122], [440, 122, 640, 122]], [])
@@ -88,7 +71,7 @@ export function VisioApp() {
     <main className="flex h-full min-h-0 flex-col bg-[#0e1720] text-slate-100">
       <header className="flex shrink-0 items-center justify-between border-b border-white/10 bg-[#111e29] px-4 py-3">
         <div className="flex items-center gap-3"><div className="flex size-9 items-center justify-center rounded-xl bg-cyan-300/15 text-cyan-300"><Workflow className="size-5" /></div><div><h1 className="text-sm font-semibold">notjustanvisio</h1><p className="text-[11px] text-slate-400">Untitled diagram · Flowchart</p></div></div>
-        <div className="flex items-center gap-1 rounded-lg border border-white/10 bg-black/10 p-1"><button onClick={undo} disabled={!history.length} className="rounded p-2 text-slate-400 hover:bg-white/10 disabled:opacity-30" aria-label="Undo"><Undo2 className="size-4" /></button><button onClick={redo} disabled={!future.length} className="rounded p-2 text-slate-400 hover:bg-white/10 disabled:opacity-30" aria-label="Redo"><Redo2 className="size-4" /></button><button onClick={exportDiagram} className="ml-1 flex items-center gap-2 rounded-md bg-cyan-300 px-3 py-2 text-xs font-semibold text-slate-950"><Download className="size-3.5" /> Export SVG</button></div>
+        <div className="flex items-center gap-1 rounded-lg border border-white/10 bg-black/10 p-1"><button onClick={undo} disabled={!history.length} className="rounded p-2 text-slate-400 hover:bg-white/10 disabled:opacity-30" aria-label="Undo"><Undo2 className="size-4" /></button><button onClick={redo} disabled={!future.length} className="rounded p-2 text-slate-400 hover:bg-white/10 disabled:opacity-30" aria-label="Redo"><Redo2 className="size-4" /></button><button onClick={exportDiagram} className="ml-1 flex items-center gap-2 rounded-md bg-cyan-300 px-3 py-2 text-xs font-semibold text-slate-950"><Download className="size-3.5" /> Download SVG</button></div>
       </header>
       <div className="flex min-h-0 flex-1">
         <aside className="flex w-16 shrink-0 flex-col items-center gap-2 border-r border-white/10 bg-[#111e29] px-2 py-4">
