@@ -110,9 +110,9 @@ export function WordApp() {
         return { suspicious: true, encrypted: false, reason: "This file does not have a valid DOCX container signature. It was opened in read-only mode." }
       }
       const indicators: Array<[RegExp, string]> = [
-        [/vbaProject\\.bin/i, "embedded VBA macro"],
+        [/vbaProject\.bin/i, "embedded VBA macro"],
         [/activeX|oleObject|embeddings/i, "embedded executable object"],
-        [/externalLinks|TargetMode=\\"External\\"/i, "external link"],
+        [/externalLinks|TargetMode="External"/i, "external link"],
         [/encryptedPackage|EncryptionInfo|EncryptedPackage/i, "encrypted package"],
         [/msi|\\.exe|\\.dll|powershell|wscript|cmd\\.exe/i, "executable or script reference"],
       ]
@@ -122,7 +122,7 @@ export function WordApp() {
 
     if (/\.(html?|svg)$/i.test(name) || file.type.includes("html") || file.type.includes("svg")) {
       const text = await file.text()
-      if (/<script|javascript:|on[a-z]+\\s*=|<iframe|<object|<embed/i.test(text)) {
+      if (/<script|javascript:|on[a-z]+\s*=|<iframe|<object|<embed/i.test(text)) {
         return { suspicious: true, encrypted: false, reason: "Active scripts or embedded content were detected. The document is read-only and unsafe markup will be removed." }
       }
     }
@@ -199,7 +199,8 @@ export function WordApp() {
       .replace(/<\/(ul|ol)>/gi, "\n")
       .replace(/<(ul|ol)[^>]*>/gi, "")
       .replace(/<br\s*\/?>/gi, "\n")
-      .replace(/<\/p>/gi, "\n\n")
+      .replace(/<(div|p)[^>]*>/gi, "\n\n")
+      .replace(/<\/(p|div)>/gi, "\n")
       .replace(/<[^>]+>/g, "")
       .replace(/&nbsp;/g, " ")
       .replace(/&amp;/g, "&")

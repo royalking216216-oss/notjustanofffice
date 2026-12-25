@@ -1,33 +1,27 @@
 "use client"
 
 import { useMemo, useState } from "react"
-import { CalendarDays, CheckCircle2, ChevronDown, Circle, Flag, LayoutList, Plus, Users } from "lucide-react"
-import { useSuite, type ProjectTask } from "@/components/suite-context"
+import { CalendarDays, CheckCircle2, ChevronDown, Circle, Download, Flag, LayoutList, Plus, Users } from "lucide-react"
+import { useSuite } from "@/components/suite-context"
+import { downloadBlob, tasksToCsv } from "@/lib/export-formats"
+import { SEED_PROJECT_TASKS } from "@/lib/project-seed"
 import { cn } from "@/lib/utils"
-
-const seedTasks: ProjectTask[] = [
-  { id: "T1", name: "Define project vision", phase: "Initiation", owner: "Leadership", duration: 3, start: "2026-10-05", status: "In progress", dependency: "", milestone: true, description: "Align the team on outcomes and decision owners." },
-  { id: "T2", name: "Create project charter", phase: "Planning", owner: "Product", duration: 4, start: "2026-10-08", status: "Ready", dependency: "T1", milestone: false, description: "Document scope, success metrics, budget, and risks." },
-  { id: "T3", name: "Map requirements", phase: "Planning", owner: "Design", duration: 6, start: "2026-10-12", status: "Not started", dependency: "T2", milestone: false, description: "Turn stakeholder needs into testable requirements." },
-  { id: "T4", name: "Build first increment", phase: "Execution", owner: "Engineering", duration: 10, start: "2026-10-20", status: "Not started", dependency: "T3", milestone: false, description: "Deliver the smallest valuable working slice." },
-  { id: "T5", name: "Quality review", phase: "Execution", owner: "Operations", duration: 5, start: "2026-11-02", status: "Not started", dependency: "T4", milestone: false, description: "Validate acceptance criteria and resolve critical defects." },
-  { id: "T6", name: "Launch readiness", phase: "Launch", owner: "Marketing", duration: 4, start: "2026-11-09", status: "Not started", dependency: "T5", milestone: true, description: "Prepare communications, training, and release checklist." },
-]
 
 export function ProjectApp() {
   const { projectTasks, setProjectTasks, updateProjectTask } = useSuite()
   const [view, setView] = useState<"gantt" | "tasks" | "resources">("gantt")
-  const tasks = projectTasks.length ? projectTasks : seedTasks
+  const tasks = projectTasks
   const maxDays = Math.max(...tasks.map((task) => task.duration + tasks.indexOf(task) * 3), 1)
 
   const addTask = () => setProjectTasks([...tasks, { id: `T${tasks.length + 1}`, name: "New project task", phase: "Execution", owner: "Unassigned", duration: 3, start: "2026-11-13", status: "Not started", dependency: tasks.at(-1)?.id ?? "", milestone: false, description: "Add acceptance criteria and a clear owner." }])
+  const downloadPlan = () => downloadBlob(new Blob([tasksToCsv(tasks)], { type: "text/csv;charset=utf-8" }), "notjustanplan.csv")
   const progress = Math.round(tasks.filter((t) => t.status === "Complete").length / tasks.length * 100)
   const owners = useMemo(() => Array.from(new Set(tasks.map((task) => task.owner))), [tasks])
 
   return <div className="flex h-full min-h-0 flex-col bg-background">
     <header className="flex shrink-0 items-center justify-between border-b border-border px-6 py-4">
       <div><div className="flex items-center gap-2"><div className="flex size-9 items-center justify-center rounded-xl bg-primary/15 text-primary"><CalendarDays className="size-5" /></div><div><h1 className="text-lg font-semibold tracking-tight">notjustanplan premium pro</h1><p className="text-xs text-muted-foreground">Project planning, dependencies, resources, and delivery control</p></div></div></div>
-      <div className="flex items-center gap-2"><span className="rounded-full border border-border bg-card px-3 py-1.5 text-xs text-muted-foreground">{tasks.length} tasks</span><button onClick={addTask} className="flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground"><Plus className="size-3.5" />New task</button></div>
+      <div className="flex items-center gap-2"><span className="rounded-full border border-border bg-card px-3 py-1.5 text-xs text-muted-foreground">{tasks.length} tasks</span><button onClick={downloadPlan} className="flex items-center gap-2 rounded-lg border border-border px-3 py-2 text-xs font-medium text-foreground hover:bg-accent"><Download className="size-3.5" />Download CSV</button><button onClick={addTask} className="flex items-center gap-2 rounded-lg bg-primary px-3 py-2 text-xs font-medium text-primary-foreground"><Plus className="size-3.5" />New task</button></div>
     </header>
     <div className="flex min-h-0 flex-1 flex-col overflow-hidden">
       <div className="flex shrink-0 items-center gap-1 border-b border-border px-6 py-2"><div className="flex rounded-lg border border-border bg-card p-0.5">{([['gantt','Gantt chart'],['tasks','Task board'],['resources','Resources']] as const).map(([key,label]) => <button key={key} onClick={() => setView(key)} className={cn("rounded-md px-3 py-1.5 text-xs transition-colors", view === key ? "bg-accent text-foreground" : "text-muted-foreground hover:text-foreground")}>{label}</button>)}</div><div className="ml-auto flex items-center gap-3 text-xs text-muted-foreground"><span className="flex items-center gap-1"><span className="size-2 rounded-full bg-primary" />{progress}% complete</span><span>{owners.length} owners</span></div></div>
