@@ -110,6 +110,29 @@ export function sheetToCsv(cells: Record<string, string>, resolve = evaluateShee
   return toCsv(rows)
 }
 
+// Mirrors the dark theme tokens in globals.css so the exported deck looks like the slide canvas.
+const SLIDE_THEME = {
+  backdrop: "030C0F",
+  card: "08161B",
+  border: "EBF6F8",
+  foreground: "EBF6F8",
+  primary: "00D1E3",
+}
+
+const SLIDE_FONT = "Segoe UI"
+const CARD = { x: 0.45, y: 0.4, w: 9.1, h: 4.82 }
+const CARD_PAD = 0.7
+const LINE_HEIGHT_RATIO = 1.2 * 1.3
+const DOT_SIZE = 0.075
+const BULLET_TEXT_OFFSET = 0.26
+const MIN_BULLET_FONT = 11
+const MAX_BULLET_FONT = 15
+
+function estimateLineCount(text: string, widthInches: number, fontSize: number) {
+  const charsPerLine = Math.max(12, Math.floor((widthInches * 72) / (fontSize * 0.52)))
+  return text.split(/\r?\n/).reduce((total, part) => total + Math.max(1, Math.ceil(part.length / charsPerLine)), 0)
+}
+
 export async function buildSlidesPptx(slides: ExportSlide[]): Promise<Blob> {
   const { default: PptxGenJS } = await import("pptxgenjs")
   const pptx = new PptxGenJS()
@@ -117,39 +140,88 @@ export async function buildSlidesPptx(slides: ExportSlide[]): Promise<Blob> {
   pptx.author = "notjustanoffice"
   pptx.company = "notjustanoffice"
   pptx.title = slides[0]?.title || "Presentation"
-  for (const item of slides) {
+
+  const sources = slides.length ? slides : [{ id: "empty", title: "Untitled slide", bullets: [] }]
+  for (const item of sources) {
     const slide = pptx.addSlide()
-    slide.background = { color: "FFFFFF" }
-    slide.addShape(pptx.ShapeType.rect, { x: 0, y: 0, w: 0.16, h: 5.625, fill: { color: "2563EB" } })
-    slide.addText(item.title || "Untitled slide", {
-      x: 0.6,
-      y: 0.45,
-      w: 8.9,
-      h: 0.9,
-      fontSize: 30,
-      bold: true,
-      color: "0F172A",
-      fontFace: "Arial",
-      valign: "middle",
+    slide.background = { color: SLIDE_THEME.backdrop }
+    slide.addShape(pptx.ShapeType.roundRect, {
+      x: CARD.x,
+      y: CARD.y,
+      w: CARD.w,
+      h: CARD.h,
+      rectRadius: 0.22,
+      fill: { color: SLIDE_THEME.card },
+      line: { color: SLIDE_THEME.border, width: 0.75, transparency: 89 },
+      shadow: { type: "outer", color: "000000", blur: 22, offset: 8, angle: 90, opacity: 0.35 },
     })
+
+    const contentX = CARD.x + CARD_PAD
+    const contentW = CARD.w - CARD_PAD * 2
+    slide.addText(item.title.trim() || "Untitled slide", {
+      x: contentX,
+      y: CARD.y + 0.36,
+      w: contentW,
+      h: 0.68,
+      fontFace: SLIDE_FONT,
+      fontSize: 26,
+      bold: true,
+      color: SLIDE_THEME.foreground,
+      valign: "top",
+      margin: 0,
+      fit: "shrink",
+    })
+
     const bullets = item.bullets.map((bullet) => bullet.trim()).filter(Boolean)
-    if (bullets.length) {
-      slide.addText(
-        bullets.map((text) => ({ text, options: { bullet: { code: "2022" }, breakLine: true } })),
-        {
-          x: 0.65,
-          y: 1.55,
-          w: 8.8,
-          h: 3.55,
-          fontSize: 18,
-          color: "334155",
-          fontFace: "Arial",
-          valign: "top",
-          lineSpacingMultiple: 1.3,
-        },
-      )
+    if (!bullets.length) continue
+
+    const bulletsTop = CARD.y + 1.28
+    const bulletsBottom = CARD.y + CARD.h - 0.44
+    const available = bulletsBottom - bulletsTop
+    const textW = contentW - BULLET_TEXT_OFFSET
+    const measure = (fontSize: number) => {
+      const lineH = (fontSize * LINE_HEIGHT_RATIO) / 72
+      const gap = lineH * 0.45
+      const total =
+        bullets.reduce((sum, text) => sum + estimateLineCount(text, textW, fontSize) * lineH, 0) +
+        (bullets.length - 1) * gap
+      return { lineH, gap, total }
+    }
+    let fontSize = MAX_BULLET_FONT
+    let metrics = measure(fontSize)
+    while (fontSize > MIN_BULLET_FONT && metrics.total > available) {
+      fontSize -= 1
+      metrics = measure(fontSize)
+    }
+
+    let cursorY = bulletsTop
+    for (const text of bullets) {
+      const lines = estimateLineCount(text, textW, fontSize)
+      const textH = lines * metrics.lineH
+      slide.addShape(pptx.ShapeType.ellipse, {
+        x: contentX + 0.02,
+        y: cursorY + metrics.lineH / 2 - DOT_SIZE / 2,
+        w: DOT_SIZE,
+        h: DOT_SIZE,
+        fill: { color: SLIDE_THEME.primary },
+        line: { color: SLIDE_THEME.primary, width: 0 },
+      })
+      slide.addText(text, {
+        x: contentX + BULLET_TEXT_OFFSET,
+        y: cursorY,
+        w: textW,
+        h: textH + 0.06,
+        fontFace: SLIDE_FONT,
+        fontSize,
+        color: SLIDE_THEME.foreground,
+        valign: "top",
+        margin: 0,
+        lineSpacingMultiple: 1.3,
+      })
+      cursorY += textH + metrics.gap
     }
   }
+
   const output = await pptx.write({ outputType: "blob" })
   if (output instanceof Blob) return output
   return new Blob([output as BlobPart], { type: PPTX_MIME })
