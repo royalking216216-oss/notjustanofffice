@@ -20,7 +20,7 @@ import {
 import { useSuite } from "@/components/suite-context"
 import { cn } from "@/lib/utils"
 import mammoth from "mammoth/mammoth.browser"
-import { Document, Packer, Paragraph, TextRun, HeadingLevel } from "docx"
+import { buildDocxBlob, buildLegacyDocHtml } from "@/lib/word-export"
 import { MultiRoomView } from "@/components/apps/multi-room-view"
 
 const TOOLS = [
@@ -74,26 +74,17 @@ export function WordApp() {
     setTimeout(() => setDownloaded(false), 2000)
   }
 
-  const downloadDoc = async () => {
-    const body = editorRef.current?.innerHTML ?? docContent
-    const source = document.createElement("div")
-    source.innerHTML = body
-    const paragraphs = Array.from(source.querySelectorAll("h1,h2,h3,p,li,div"))
-      .map((node) => {
-        const text = node.textContent?.trim() ?? ""
-        if (!text) return null
-        const heading = node.tagName.toLowerCase()
-        return new Paragraph({
-          heading: heading === "h1" ? HeadingLevel.HEADING_1 : heading === "h2" ? HeadingLevel.HEADING_2 : heading === "h3" ? HeadingLevel.HEADING_3 : undefined,
-          bullet: heading === "li" ? { level: 0 } : undefined,
-          children: [new TextRun(text)],
-          spacing: { after: 160 },
-        })
-      })
-      .filter((paragraph): paragraph is Paragraph => paragraph !== null)
-    const file = new Document({ sections: [{ children: [new Paragraph({ heading: HeadingLevel.TITLE, children: [new TextRun(safeName())] }), ...paragraphs] }] })
-    const blob = await Packer.toBlob(file)
+  const exportedBody = () => sanitizeImportedHtml(editorRef.current?.innerHTML ?? docContent)
+  const displayTitle = () => docTitle.trim() || "Untitled Document"
+
+  const downloadDocx = async () => {
+    const blob = await buildDocxBlob(exportedBody(), displayTitle())
     triggerDownload(blob, "docx")
+  }
+
+  const downloadDoc = () => {
+    const html = buildLegacyDocHtml(exportedBody(), displayTitle())
+    triggerDownload(new Blob([html], { type: "application/msword;charset=utf-8" }), "doc")
   }
 
   const downloadHtml = () => {
@@ -279,7 +270,8 @@ export function WordApp() {
             {downloadOpen && (
               <div className="absolute right-0 top-full z-20 mt-1.5 w-44 overflow-hidden rounded-lg border border-border bg-popover py-1 shadow-2xl shadow-black/40">
                 {[
-                  { label: "Word (.doc)", hint: "Microsoft Word", fn: downloadDoc },
+                  { label: "Word (.docx)", hint: "Microsoft Word", fn: downloadDocx },
+                  { label: "Word (.doc)", hint: "Legacy Word format", fn: downloadDoc },
                   { label: "Web page (.html)", hint: "Formatted HTML", fn: downloadHtml },
                   { label: "Markdown (.md)", hint: "Plain markup", fn: downloadMd },
                   { label: "Plain text (.txt)", hint: "Text only", fn: downloadTxt },
