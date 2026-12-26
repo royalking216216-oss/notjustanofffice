@@ -127,6 +127,11 @@ if (!hasSingleInstanceLock) {
       callback(origin === APP_ORIGIN && ALLOWED_PERMISSIONS.has(permission))
     })
 
+    // Chromium checks this handler before showing system notifications; keep it aligned with requests.
+    session.defaultSession.setPermissionCheckHandler((_webContents, permission, requestingOrigin) => {
+      return permission === "notifications" && requestingOrigin === APP_ORIGIN
+    })
+
     createWindow()
 
     app.on("activate", () => {

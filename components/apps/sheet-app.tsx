@@ -1,10 +1,11 @@
 "use client"
 
-import { useMemo, useState } from "react"
-import { Download, TableProperties, Users } from "lucide-react"
+import { useMemo, useRef, useState, type DragEvent } from "react"
+import { Download, TableProperties, Upload, Users, X } from "lucide-react"
 import { useSuite } from "@/components/suite-context"
 import { evalFormula } from "@/lib/formula"
 import { downloadBlob, evaluateSheet, sheetToCsv } from "@/lib/export-formats"
+import { parseDelimited, rowsToCells } from "@/lib/delimited"
 import { cn } from "@/lib/utils"
 import { MultiRoomView } from "@/components/apps/multi-room-view"
 import { serializeSheetRoom } from "@/lib/room-documents"
@@ -14,10 +15,55 @@ const ROWS = Array.from({ length: 100 }, (_, i) => i + 1)
 const SHEET_ROOM_STARTER = serializeSheetRoom({ A1: "Item", B1: "Quantity", C1: "Price" })
 
 export function SheetApp() {
-  const { cells, setCell, setCellsBulk } = useSuite()
+  const { cells, setCell, setCellsBulk, replaceCells } = useSuite()
   const [selected, setSelected] = useState("A1")
   const [editing, setEditing] = useState<string | null>(null)
   const [roomOpen, setRoomOpen] = useState(false)
+  const [dragActive, setDragActive] = useState(false)
+  const [importStatus, setImportStatus] = useState<{ tone: "error" | "info"; text: string } | null>(null)
+  const inputRef = useRef<HTMLInputElement>(null)
+
+  const importSheetFile = async (file: File) => {
+    if (!/\.(csv|tsv|txt)$/i.test(file.name) && !file.type.startsWith("text/")) {
+      setImportStatus({ tone: "error", text: "That file isn't a spreadsheet export. Upload a .csv or .tsv file." })
+      return
+    }
+    try {
+      const rows = parseDelimited(await file.text())
+      const imported = rowsToCells(rows)
+      if (!Object.keys(imported).length) throw new Error("That file has no values to import.")
+      // Uploading a file replaces the sheet so the grid shows exactly what was uploaded.
+      replaceCells(imported)
+      setSelected("A1")
+      setEditing(null)
+      setImportStatus({
+        tone: "info",
+        text: `Imported ${rows.length} row${rows.length === 1 ? "" : "s"} from ${file.name}. It replaced the sheet.`,
+      })
+    } catch (error) {
+      setImportStatus({
+        tone: "error",
+        text: error instanceof Error ? error.message : "That file couldn't be read as a spreadsheet.",
+      })
+    }
+  }
+
+  const handleDragOver = (event: DragEvent<HTMLDivElement>) => {
+    if (!event.dataTransfer.types.includes("Files")) return
+    event.preventDefault()
+    setDragActive(true)
+  }
+
+  const handleDragLeave = (event: DragEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDragActive(false)
+  }
+
+  const handleDrop = (event: DragEvent<HTMLDivElement>) => {
+    event.preventDefault()
+    setDragActive(false)
+    const file = event.dataTransfer.files?.[0]
+    if (file) void importSheetFile(file)
+  }
 
   // Evaluate a cell reference (handles formulas, with shallow recursion guard).
   const display = useMemo(() => {
@@ -72,20 +118,49 @@ export function SheetApp() {
   if (roomOpen) return <MultiRoomView label="Sheet" variant="sheet" starter={SHEET_ROOM_STARTER} onClose={() => setRoomOpen(false)} />
 
   return (
-    <div className="flex h-full min-w-0">
+    <div
+      className="relative flex h-full min-w-0"
+      onDragOver={handleDragOver}
+      onDragLeave={handleDragLeave}
+      onDrop={handleDrop}
+    >
+      <input
+        ref={inputRef}
+        type="file"
+        accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain"
+        className="hidden"
+        onChange={(event) => {
+          const file = event.target.files?.[0]
+          event.target.value = ""
+          if (file) void importSheetFile(file)
+        }}
+      />
+      {dragActive && (
+        <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center rounded-2xl border-2 border-dashed border-primary bg-background/90 text-sm font-medium text-primary">
+          Drop a .csv or .tsv file to upload it
+        </div>
+      )}
       <div className="flex min-w-0 flex-1 flex-col">
         {/* Formula bar */}
-        <div className="flex items-center gap-2 border-b border-border px-4 py-2">
+        <div className="flex flex-wrap items-center gap-2 border-b border-border px-4 py-2">
           <span className="flex h-7 min-w-12 items-center justify-center rounded-md border border-border bg-card px-2 font-mono text-xs">
             {selected}
           </span>
           <span className="text-muted-foreground">=</span>
           <input
+            aria-label="Formula bar"
             value={cells[selected] ?? ""}
             onChange={(e) => setCell(selected, e.target.value)}
             placeholder="Enter a value or =SUM(B2:B10)"
-            className="flex-1 bg-transparent font-mono text-sm outline-none placeholder:text-muted-foreground"
+            className="min-w-32 flex-1 bg-transparent font-mono text-sm outline-none placeholder:text-muted-foreground"
           />
+          <button
+            type="button"
+            onClick={() => inputRef.current?.click()}
+            className="flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground"
+          >
+            <Upload className="size-3.5" /> <span>Upload</span>
+          </button>
           <button
             type="button"
             onClick={() => setRoomOpen(true)}
@@ -101,6 +176,23 @@ export function SheetApp() {
             <Download className="size-3.5" /> Download CSV
           </button>
         </div>
+
+        {importStatus && (
+          <div
+            role={importStatus.tone === "error" ? "alert" : "status"}
+            className={cn(
+              "flex shrink-0 items-center justify-between gap-3 border-b px-4 py-2 text-xs",
+              importStatus.tone === "error"
+                ? "border-rose-400/30 bg-rose-500/10 text-rose-200"
+                : "border-emerald-400/20 bg-emerald-400/10 text-emerald-200",
+            )}
+          >
+            <span>{importStatus.text}</span>
+            <button onClick={() => setImportStatus(null)} aria-label="Dismiss message" className="opacity-70 hover:opacity-100">
+              <X className="size-3.5" />
+            </button>
+          </div>
+        )}
 
         {/* Grid */}
         <div className="flex-1 overflow-auto scroll-thin">

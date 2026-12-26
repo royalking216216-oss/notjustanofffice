@@ -27,6 +27,36 @@ const PRESENCE_TTL_SECONDS = 15
 
 const differ = new diff_match_patch()
 
+let schemaPromise: Promise<void> | null = null
+
+// Rooms live in Postgres; create their tables on first use so a fresh database works without a manual migration.
+function ensureRoomSchema() {
+  if (!schemaPromise) {
+    schemaPromise = pool
+      .query(
+        `CREATE TABLE IF NOT EXISTS code_rooms (
+          code text PRIMARY KEY,
+          content text NOT NULL DEFAULT '',
+          version integer NOT NULL DEFAULT 1,
+          created_at timestamptz NOT NULL DEFAULT now(),
+          updated_at timestamptz NOT NULL DEFAULT now()
+        );
+        CREATE TABLE IF NOT EXISTS code_room_presence (
+          room_code text NOT NULL,
+          participant_id text NOT NULL,
+          last_seen timestamptz NOT NULL DEFAULT now(),
+          PRIMARY KEY (room_code, participant_id)
+        )`,
+      )
+      .then(() => undefined)
+      .catch((error) => {
+        schemaPromise = null
+        throw error
+      })
+  }
+  return schemaPromise
+}
+
 export function isValidRoomCode(code: string) {
   return ROOM_CODE_PATTERN.test(code)
 }
@@ -54,6 +84,7 @@ function mergeRoomEdit(baseContent: string, editedContent: string, currentConten
 }
 
 export async function createCodeRoom(content: string) {
+  await ensureRoomSchema()
   for (let attempt = 0; attempt < MAX_CODE_ATTEMPTS; attempt++) {
     try {
       const { rows } = await pool.query<CodeRoomRow>(
@@ -69,6 +100,7 @@ export async function createCodeRoom(content: string) {
 }
 
 export async function getCodeRoom(code: string) {
+  await ensureRoomSchema()
   const { rows } = await pool.query<CodeRoomRow>(
     "SELECT code, content, version, updated_at FROM code_rooms WHERE code = $1",
     [code],
@@ -77,6 +109,7 @@ export async function getCodeRoom(code: string) {
 }
 
 export async function saveCodeRoomEdit(code: string, baseContent: string, editedContent: string) {
+  await ensureRoomSchema()
   const client = await pool.connect()
   try {
     await client.query("BEGIN")
@@ -106,6 +139,7 @@ export async function saveCodeRoomEdit(code: string, baseContent: string, edited
 export type RoomLeaveResult = { deleted: boolean; activeCount: number }
 
 export async function registerCodeRoomPresence(code: string, participantId: string) {
+  await ensureRoomSchema()
   const client = await pool.connect()
   try {
     await client.query("BEGIN")
@@ -137,6 +171,7 @@ export async function registerCodeRoomPresence(code: string, participantId: stri
 }
 
 export async function leaveCodeRoom(code: string, participantId: string, action: "keep" | "delete"): Promise<RoomLeaveResult | null> {
+  await ensureRoomSchema()
   const client = await pool.connect()
   try {
     await client.query("BEGIN")
