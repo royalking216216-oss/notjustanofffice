@@ -1,5 +1,5 @@
 import { buildDocxBlob } from "@/lib/word-export"
-import { SAMPLE_PDF_PAGES } from "@/lib/pdf-sample"
+import { SAMPLE_PDF_PAGES, type PdfPage } from "@/lib/pdf-sample"
 import { evalFormula } from "@/lib/formula"
 
 export type DiagramShape = {
@@ -274,64 +274,120 @@ export function diagramToSvg(shapes: DiagramShape[]) {
   return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="#15232e"/>${body}</svg>\n`
 }
 
-type PdfPage = { title: string; lines: string[] }
+// Mirrors the notjustanpdf paper canvas in pdf-app: warm paper, tracked header, hairlines, ink hierarchy.
+const PDF_PAPER = [252, 252, 250] as const
+const PDF_RULE = [222, 222, 217] as const
+const PDF_CAPTION = [140, 140, 134] as const
+const PDF_INK = [36, 36, 36] as const
+const PDF_MUTED = [102, 102, 96] as const
+const PDF_BODY = [71, 71, 65] as const
+const PDF_MARGIN = 64
+const PDF_HEADER_BASELINE = 74
+const PDF_RULE_Y = 88
+const PDF_CONTENT_TOP = 122
+const PDF_BOTTOM_PADDING = 64
+
+type PdfDrawLine = {
+  text: string
+  style: "bold" | "normal"
+  size: number
+  leading: number
+  color: readonly [number, number, number]
+}
 
 export async function buildPdfBlob(pages: PdfPage[]): Promise<Blob> {
   const { jsPDF } = await import("jspdf")
   const doc = new jsPDF({ unit: "pt", format: "a4" })
   const pageWidth = doc.internal.pageSize.getWidth()
   const pageHeight = doc.internal.pageSize.getHeight()
-  const margin = 64
-  const contentWidth = pageWidth - margin * 2
-  const bottomLimit = pageHeight - margin
+  const contentWidth = pageWidth - PDF_MARGIN * 2
+  const bottomLimit = pageHeight - PDF_BOTTOM_PADDING
   const sources = pages.length ? pages : [{ title: "Empty document", lines: [] }]
 
-  sources.forEach((source, index) => {
-    if (index > 0) doc.addPage()
-    let y = margin + 10
-    const heading = source.lines[0] ?? source.title
+  const layouts: PdfDrawLine[][] = []
+  let current: PdfDrawLine[] = []
+  let cursor = PDF_CONTENT_TOP
+
+  const startPage = () => {
+    if (current.length) layouts.push(current)
+    current = []
+    cursor = PDF_CONTENT_TOP
+  }
+
+  const pushLine = (line: PdfDrawLine) => {
+    if (cursor + line.leading > bottomLimit) startPage()
+    current.push(line)
+    cursor += line.leading
+  }
+
+  sources.forEach((source, sourceIndex) => {
+    if (sourceIndex > 0) startPage()
+
+    const heading = (source.lines[0] ?? source.title ?? "Untitled page").trim() || "Untitled page"
     doc.setFont("helvetica", "bold")
-    doc.setFontSize(24)
-    const headingLines: string[] = doc.splitTextToSize(heading, contentWidth)
-    for (const line of headingLines) {
-      if (y > bottomLimit - 40) {
-        doc.addPage()
-        y = margin + 10
-      }
-      doc.text(line, margin, y)
-      y += 30
+    doc.setFontSize(30)
+    for (const text of doc.splitTextToSize(heading, contentWidth) as string[]) {
+      pushLine({ text, style: "bold", size: 30, leading: 36, color: PDF_INK })
     }
-    y += 8
-    doc.setFont("helvetica", "normal")
-    doc.setFontSize(12)
-    const rest = source.lines.length > 1 ? source.lines.slice(1) : source.lines.slice(0, 0)
-    for (const paragraph of rest) {
-      const wrapped: string[] = doc.splitTextToSize(paragraph, contentWidth)
-      for (const line of wrapped) {
-        if (y > bottomLimit) {
-          doc.addPage()
-          y = margin + 10
-        }
-        doc.text(line, margin, y)
-        y += 18
+    cursor += 6
+
+    const subtitle = source.lines[1]?.trim()
+    if (subtitle) {
+      doc.setFont("helvetica", "normal")
+      doc.setFontSize(16)
+      for (const text of doc.splitTextToSize(subtitle, contentWidth) as string[]) {
+        pushLine({ text, style: "normal", size: 16, leading: 25, color: PDF_MUTED })
       }
-      y += 8
+      cursor += 16
+    }
+
+    for (const paragraph of source.lines.slice(2)) {
+      const body = paragraph.trim()
+      if (!body) {
+        cursor += 10
+        continue
+      }
+      doc.setFont("helvetica", "normal")
+      doc.setFontSize(12.5)
+      for (const text of doc.splitTextToSize(body, contentWidth) as string[]) {
+        pushLine({ text, style: "normal", size: 12.5, leading: 22, color: PDF_BODY })
+      }
+      cursor += 14
+    }
+  })
+  layouts.push(current)
+
+  const totalPages = layouts.length
+  layouts.forEach((lines, pageIndex) => {
+    if (pageIndex > 0) doc.addPage()
+
+    doc.setFillColor(PDF_PAPER[0], PDF_PAPER[1], PDF_PAPER[2])
+    doc.rect(0, 0, pageWidth, pageHeight, "F")
+
+    doc.setFont("helvetica", "normal")
+    doc.setFontSize(8.5)
+    doc.setTextColor(PDF_CAPTION[0], PDF_CAPTION[1], PDF_CAPTION[2])
+    doc.text("NOTJUSTANOFFICE", PDF_MARGIN, PDF_HEADER_BASELINE, { charSpace: 1.6 })
+    doc.text(`${pageIndex + 1} / ${totalPages}`, pageWidth - PDF_MARGIN, PDF_HEADER_BASELINE, { align: "right" })
+    doc.setDrawColor(PDF_RULE[0], PDF_RULE[1], PDF_RULE[2])
+    doc.setLineWidth(0.6)
+    doc.line(PDF_MARGIN, PDF_RULE_Y, pageWidth - PDF_MARGIN, PDF_RULE_Y)
+
+    let y = PDF_CONTENT_TOP
+    for (const line of lines) {
+      doc.setFont("helvetica", line.style)
+      doc.setFontSize(line.size)
+      doc.setTextColor(line.color[0], line.color[1], line.color[2])
+      doc.text(line.text, PDF_MARGIN, y + line.leading * 0.78)
+      y += line.leading
     }
   })
 
-  const pageCount = doc.getNumberOfPages()
-  for (let i = 1; i <= pageCount; i++) {
-    doc.setPage(i)
-    doc.setFont("helvetica", "normal")
-    doc.setFontSize(9)
-    doc.setTextColor(140)
-    doc.text(`notjustanoffice  ·  ${i} / ${pageCount}`, margin, pageHeight - 32)
-  }
   return doc.output("blob")
 }
 
-export function buildSamplePdfBlob() {
-  return buildPdfBlob(SAMPLE_PDF_PAGES.map((page) => ({ title: page.title, lines: page.lines })))
+export function buildSamplePdfBlob(pages: PdfPage[] = SAMPLE_PDF_PAGES) {
+  return buildPdfBlob(pages.map((page) => ({ title: page.title, lines: [...page.lines] })))
 }
 
 export interface WorkspaceExport {
@@ -343,6 +399,8 @@ export interface WorkspaceExport {
   slides: ExportSlide[]
   projectTasks: ExportTask[]
   shapes: DiagramShape[]
+  pdfPages: PdfPage[]
+  pdfSource: { name: string; blob: Blob } | null
 }
 
 export async function downloadWorkspaceExport(data: WorkspaceExport) {
@@ -359,7 +417,11 @@ export async function downloadWorkspaceExport(data: WorkspaceExport) {
       downloadBlob(await buildSlidesPptx(data.slides), "notjustaslide.pptx")
       return
     case "pdf":
-      downloadBlob(await buildSamplePdfBlob(), "notjustanoffice-product-brief.pdf")
+      if (data.pdfSource) {
+        downloadBlob(data.pdfSource.blob, data.pdfSource.name)
+      } else {
+        downloadBlob(await buildPdfBlob(data.pdfPages), "notjustanoffice-product-brief.pdf")
+      }
       return
     case "visio":
       downloadBlob(new Blob([diagramToSvg(data.shapes)], { type: "image/svg+xml;charset=utf-8" }), "notjustanvisio-diagram.svg")

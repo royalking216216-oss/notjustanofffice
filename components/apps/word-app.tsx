@@ -12,9 +12,9 @@ import {
   AlignRight,
   Download,
   Check,
-  FolderOpen,
   ShieldAlert,
   LockKeyhole,
+  Upload,
   Users,
 } from "lucide-react"
 import { useSuite } from "@/components/suite-context"
@@ -42,6 +42,7 @@ export function WordApp() {
   const [securityWarning, setSecurityWarning] = useState<string | null>(null)
   const [readOnly, setReadOnly] = useState(false)
   const [roomOpen, setRoomOpen] = useState(false)
+  const [dropActive, setDropActive] = useState(false)
 
   // Hydrate editor from shared context once on mount / app switch.
   useEffect(() => {
@@ -169,8 +170,19 @@ export function WordApp() {
 
   const handleDocumentDrop = (event: React.DragEvent<HTMLDivElement>) => {
     event.preventDefault()
+    setDropActive(false)
     const file = event.dataTransfer.files?.[0]
     if (file) void importDocumentFile(file)
+  }
+
+  const handleDocumentDragOver = (event: React.DragEvent<HTMLDivElement>) => {
+    if (!event.dataTransfer.types.includes("Files")) return
+    event.preventDefault()
+    setDropActive(true)
+  }
+
+  const handleDocumentDragLeave = (event: React.DragEvent<HTMLDivElement>) => {
+    if (!event.currentTarget.contains(event.relatedTarget as Node | null)) setDropActive(false)
   }
 
   const openDocument = () => {
@@ -214,7 +226,17 @@ export function WordApp() {
   if (roomOpen) return <MultiRoomView label="Word" onClose={() => setRoomOpen(false)} />
 
   return (
-    <div className="flex h-full min-w-0" onDragOver={(event) => event.preventDefault()} onDrop={handleDocumentDrop}>
+    <div
+      className="relative flex h-full min-w-0"
+      onDragOver={handleDocumentDragOver}
+      onDragLeave={handleDocumentDragLeave}
+      onDrop={handleDocumentDrop}
+    >
+      {dropActive && (
+        <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center rounded-2xl border-2 border-dashed border-primary bg-background/90 text-sm font-medium text-primary">
+          Drop a document to upload it
+        </div>
+      )}
       {/* Document canvas */}
       <div className="flex min-w-0 flex-1 flex-col bg-background/50">
         {/* Formatting bar */}
@@ -222,11 +244,12 @@ export function WordApp() {
           <input
             value={docTitle}
             onChange={(e) => setDocTitle(e.target.value)}
+            aria-label="Document title"
             className="mr-2 max-w-[180px] flex-1 truncate bg-transparent text-sm font-medium outline-none"
           />
           <div className="mx-1 hidden h-5 w-px bg-border sm:block" />
-          <button onClick={openDocument} className="flex items-center gap-1.5 rounded-md px-2 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground" aria-label="Open document">
-            <FolderOpen className="size-3.5" /> <span className="hidden sm:inline">Open</span>
+          <button onClick={openDocument} className="flex items-center gap-1.5 rounded-md border border-border px-2.5 py-1.5 text-xs text-muted-foreground transition-colors hover:bg-accent hover:text-foreground" aria-label="Upload document">
+            <Upload className="size-3.5" /> <span>Upload</span>
           </button>
           <div className="flex items-center gap-0.5">
             {TOOLS.map((t) => {

@@ -1,9 +1,11 @@
 "use client"
 
-import { createContext, useContext, useState, useCallback, useRef, type ReactNode } from "react"
+import { createContext, useContext, useState, useCallback, useRef, type Dispatch, type ReactNode, type SetStateAction } from "react"
 import { CODE_STARTER } from "@/lib/code-template"
 import { DEFAULT_DIAGRAM_SHAPES, downloadWorkspaceExport, type DiagramShape } from "@/lib/export-formats"
 import { SEED_PROJECT_TASKS } from "@/lib/project-seed"
+import { SAMPLE_PDF_PAGES, type PdfPage } from "@/lib/pdf-sample"
+import { deleteWebWorkspace } from "@/lib/use-web-workspace"
 
 export type AppKey = "home" | "word" | "sheet" | "slide" | "pdf" | "visio" | "code" | "project" | "download"
 
@@ -49,6 +51,13 @@ interface SuiteState {
   cells: Record<string, string>
   setCell: (ref: string, value: string) => void
   setCellsBulk: (entries: Record<string, string>) => void
+  replaceCells: (entries: Record<string, string>) => void
+
+  // ── notjustanpdf ──
+  pdfPages: PdfPage[]
+  setPdfPages: Dispatch<SetStateAction<PdfPage[]>>
+  pdfSource: { name: string; blob: Blob } | null
+  setPdfSource: (source: { name: string; blob: Blob } | null) => void
 
   // ── notjustaslide ──
   slides: Slide[]
@@ -126,6 +135,8 @@ export function SuiteProvider({ children }: { children: ReactNode }) {
   const [activeSlide, setActiveSlide] = useState(0)
   const [projectTasks, setProjectTasks] = useState<ProjectTask[]>(SEED_PROJECT_TASKS)
   const [diagramShapes, setDiagramShapes] = useState<DiagramShape[]>(DEFAULT_DIAGRAM_SHAPES)
+  const [pdfPages, setPdfPages] = useState<PdfPage[]>(() => SAMPLE_PDF_PAGES.map((page) => ({ ...page, lines: [...page.lines] })))
+  const [pdfSource, setPdfSource] = useState<{ name: string; blob: Blob } | null>(null)
 
   const confirmWorkspaceExit = useCallback(async (choice: "download" | "delete") => {
     if (!pendingWorkspaceExitApp) return
@@ -139,6 +150,8 @@ export function SuiteProvider({ children }: { children: ReactNode }) {
         slides: slides.length ? slides : STARTER_SLIDES,
         projectTasks,
         shapes: diagramShapes,
+        pdfPages,
+        pdfSource,
       })
     } else {
       if (activeApp === "code") setCodeContent(CODE_STARTER)
@@ -151,14 +164,24 @@ export function SuiteProvider({ children }: { children: ReactNode }) {
         setSlides(STARTER_SLIDES)
         setActiveSlide(0)
       }
-      if (activeApp === "project") setProjectTasks(SEED_PROJECT_TASKS)
-      if (activeApp === "visio") setDiagramShapes(DEFAULT_DIAGRAM_SHAPES)
+      if (activeApp === "pdf") {
+        setPdfPages(SAMPLE_PDF_PAGES.map((page) => ({ ...page, lines: [...page.lines] })))
+        setPdfSource(null)
+      }
+      if (activeApp === "project") {
+        void deleteWebWorkspace("project")
+        setProjectTasks(SEED_PROJECT_TASKS)
+      }
+      if (activeApp === "visio") {
+        void deleteWebWorkspace("visio")
+        setDiagramShapes(DEFAULT_DIAGRAM_SHAPES)
+      }
     }
     const nextApp = pendingWorkspaceExitApp
     setPendingWorkspaceExitApp(null)
     if (activeApp === "code") setCodeMode(null)
     setActiveAppState(nextApp)
-  }, [activeApp, cells, codeContent, diagramShapes, docContent, docTitle, pendingWorkspaceExitApp, projectTasks, slides])
+  }, [activeApp, cells, codeContent, diagramShapes, docContent, docTitle, pdfPages, pdfSource, pendingWorkspaceExitApp, projectTasks, slides])
 
   const cancelWorkspaceExit = useCallback(() => setPendingWorkspaceExitApp(null), [])
 
@@ -177,6 +200,10 @@ export function SuiteProvider({ children }: { children: ReactNode }) {
 
   const setCellsBulk = useCallback((entries: Record<string, string>) => {
     setCells((prev) => ({ ...prev, ...entries }))
+  }, [])
+
+  const replaceCells = useCallback((entries: Record<string, string>) => {
+    setCells(entries)
   }, [])
 
   const updateSlide = useCallback((i: number, patch: Partial<Slide>) => {
@@ -203,6 +230,11 @@ export function SuiteProvider({ children }: { children: ReactNode }) {
         cells,
         setCell,
         setCellsBulk,
+        replaceCells,
+        pdfPages,
+        setPdfPages,
+        pdfSource,
+        setPdfSource,
         slides,
         setSlides,
         activeSlide,
