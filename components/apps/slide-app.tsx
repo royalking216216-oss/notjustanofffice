@@ -14,7 +14,7 @@ const SLIDE_ROOM_STARTER = serializeSlideRoom([
 ])
 
 const SLIDE_FILE_ACCEPT =
-  ".pptx,.txt,.md,.markdown,application/vnd.openxmlformats-officedocument.presentationml.presentation,text/plain,text/markdown"
+  ".pptx,.ppt,.txt,.md,.markdown,application/vnd.openxmlformats-officedocument.presentationml.presentation,application/vnd.ms-powerpoint,text/plain,text/markdown"
 
 type ImportStatus = { tone: "error" | "info"; text: string }
 
@@ -125,7 +125,9 @@ export function SlideApp() {
     if (slides.length === 1) return
     const next = slides.filter((_, idx) => idx !== i)
     setSlides(next)
-    setActiveSlide(Math.max(0, i - 1))
+    // Stay on the slide the user was viewing; only step back if that slide itself was deleted.
+    const nextActive = activeSlide === i ? Math.max(0, i - 1) : activeSlide > i ? activeSlide - 1 : activeSlide
+    setActiveSlide(Math.min(nextActive, next.length - 1))
   }
 
   if (roomOpen) return <MultiRoomView label="Slide" variant="slide" starter={SLIDE_ROOM_STARTER} onClose={() => setRoomOpen(false)} />

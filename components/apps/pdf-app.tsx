@@ -21,7 +21,7 @@ import { cn } from "@/lib/utils"
 import { MultiEditor } from "@/components/apps/code-multi-editor"
 import { useSuite } from "@/components/suite-context"
 import { serializePdfRoom } from "@/lib/room-documents"
-import { SAMPLE_PDF_PAGES as SAMPLE_PAGES } from "@/lib/pdf-sample"
+import { SAMPLE_PDF_PAGES as SAMPLE_PAGES, type PdfPage } from "@/lib/pdf-sample"
 import { buildPdfBlob, downloadBlob } from "@/lib/export-formats"
 
 const PDF_ROOM_STARTER = serializePdfRoom(
@@ -43,6 +43,7 @@ export function PdfApp() {
   const [isEditing, setIsEditing] = useState(false)
   const [editText, setEditText] = useState("")
   const [highlightMode, setHighlightMode] = useState(false)
+  const [highlights, setHighlights] = useState<Record<string, boolean>>({})
   const [saved, setSaved] = useState(false)
   const [downloading, setDownloading] = useState(false)
   const [importNotice, setImportNotice] = useState<string | null>(null)
@@ -54,6 +55,37 @@ export function PdfApp() {
   const currentPage = pdfPages[safePage]
   const editablePage = !pdfSource
   const activeName = pdfSource ? pdfSource.name : SAMPLE_PDF_NAME
+
+  const query = pdfSource ? "" : search.trim().toLowerCase()
+  const pageMatches = (item: PdfPage) =>
+    item.title.toLowerCase().includes(query) || item.lines.some((line) => line.toLowerCase().includes(query))
+  const matchingPages = query ? pdfPages.reduce<number[]>((pages, item, index) => (pageMatches(item) ? [...pages, index] : pages), []) : []
+  const matchCount = query
+    ? pdfPages.reduce(
+        (total, item) =>
+          total + (item.title.toLowerCase().includes(query) ? 1 : 0) + item.lines.filter((line) => line.toLowerCase().includes(query)).length,
+        0,
+      )
+    : 0
+  const lineMatches = (line: string) => Boolean(query) && line.toLowerCase().includes(query)
+  const searchClass = (line: string) => (lineMatches(line) ? "rounded bg-[#fff2a8] px-0.5" : "")
+  const goToNextMatch = () => {
+    if (!matchingPages.length) return
+    setPage(matchingPages.find((pageIndex) => pageIndex > safePage) ?? matchingPages[0])
+  }
+  const highlightKey = (lineIndex: number) => `${safePage}:${lineIndex}`
+  const toggleHighlight = (lineIndex: number) => {
+    if (!(isEditing && highlightMode && editablePage)) return
+    setHighlights((items) => {
+      const key = highlightKey(lineIndex)
+      const next = { ...items }
+      if (next[key]) delete next[key]
+      else next[key] = true
+      return next
+    })
+  }
+  const highlightClass = (lineIndex: number) =>
+    isEditing && highlights[highlightKey(lineIndex)] ? "rounded bg-amber-200/70 px-0.5 text-[#242424]" : ""
 
   useEffect(() => {
     if (!pdfSource) {
@@ -89,6 +121,7 @@ export function PdfApp() {
     setIsEditing(false)
     setEditText("")
     setHighlightMode(false)
+    setHighlights({})
     setSaved(false)
     setRoomOpen(false)
     setImportNotice(`Opened ${file.name}. It replaced the previous document and keeps its original PDF style.`)
@@ -219,8 +252,8 @@ export function PdfApp() {
                   <span className="text-[11px] font-medium text-primary">Edit mode</span>
                   {editablePage ? (
                     <>
-                      <span className="hidden text-[11px] text-muted-foreground sm:inline">Click text to edit, or add a new line.</span>
-                      <input value={editText} onChange={(event) => setEditText(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) addTextBox() }} placeholder="Text to add…" className="ml-auto w-36 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs outline-none focus:border-primary" />
+                      <span className="hidden text-[11px] text-muted-foreground sm:inline">{highlightMode ? "Click a text block to toggle its highlight." : "Click text to edit, or add a new line."}</span>
+                      <input aria-label="Text to add to the page" value={editText} onChange={(event) => setEditText(event.target.value)} onKeyDown={(event) => { if (event.key === "Enter" && !event.nativeEvent.isComposing) addTextBox() }} placeholder="Text to add…" className="ml-auto w-36 rounded-md border border-border bg-background px-2.5 py-1.5 text-xs outline-none focus:border-primary" />
                       <button onClick={addTextBox} className="rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground">Add text</button>
                       <button onClick={() => setHighlightMode((value) => !value)} aria-pressed={highlightMode} className={cn("rounded-md border px-2.5 py-1.5 text-xs", highlightMode ? "border-amber-300/50 bg-amber-300/10 text-amber-200" : "border-border text-muted-foreground hover:bg-accent")}>Highlight</button>
                       <button onClick={saveEdits} className="rounded-md border border-border px-2.5 py-1.5 text-xs text-muted-foreground hover:bg-accent">{saved ? "Saved" : "Save edits"}</button>
@@ -237,11 +270,11 @@ export function PdfApp() {
                 ) : currentPage ? (
                   <div className="w-full max-w-[680px] rounded-sm bg-[#fcfcfa] px-12 py-16 text-[#242424] shadow-2xl" style={{ transform: `scale(${zoom / 100})`, transformOrigin: "top center" }}>
                     <div className="mb-10 flex items-center justify-between border-b border-[#deded9] pb-5 text-[10px] uppercase tracking-[0.2em] text-[#8c8c86]"><span>notjustanoffice</span><span>{safePage + 1} / {pdfPages.length}</span></div>
-                    <h2 contentEditable={isEditing && editablePage} suppressContentEditableWarning onBlur={(event) => updateLine(0, event.currentTarget.textContent ?? "")} className={cn("mb-3 text-4xl font-semibold tracking-tight outline-none", isEditing && editablePage && editableClass)}>{currentPage.lines[0]}</h2>
-                    <p contentEditable={isEditing && editablePage} suppressContentEditableWarning onBlur={(event) => updateLine(1, event.currentTarget.textContent ?? "")} className={cn("mb-10 text-lg text-[#666660] outline-none", isEditing && editablePage && editableClass)}>{currentPage.lines[1] ?? ""}</p>
+                    <h2 contentEditable={isEditing && editablePage} suppressContentEditableWarning onClick={() => toggleHighlight(0)} onBlur={(event) => updateLine(0, event.currentTarget.textContent ?? "")} className={cn("mb-3 text-4xl font-semibold tracking-tight outline-none", isEditing && editablePage && editableClass, searchClass(currentPage.lines[0] ?? ""), highlightClass(0))}>{currentPage.lines[0]}</h2>
+                    <p contentEditable={isEditing && editablePage} suppressContentEditableWarning onClick={() => toggleHighlight(1)} onBlur={(event) => updateLine(1, event.currentTarget.textContent ?? "")} className={cn("mb-10 text-lg text-[#666660] outline-none", isEditing && editablePage && editableClass, searchClass(currentPage.lines[1] ?? ""), highlightClass(1))}>{currentPage.lines[1] ?? ""}</p>
                     <div className="flex flex-col gap-4 text-sm leading-7 text-[#474741]">
                       {currentPage.lines.slice(2).map((line, index) => (
-                        <p key={`line-${safePage}-${index + 2}`} contentEditable={isEditing && editablePage} suppressContentEditableWarning onBlur={(event) => updateLine(index + 2, event.currentTarget.textContent ?? "")} className={cn("outline-none", isEditing && editablePage && editableClass)}>{line}</p>
+                        <p key={`line-${safePage}-${index + 2}`} contentEditable={isEditing && editablePage} suppressContentEditableWarning onClick={() => toggleHighlight(index + 2)} onBlur={(event) => updateLine(index + 2, event.currentTarget.textContent ?? "")} className={cn("outline-none", isEditing && editablePage && editableClass, searchClass(line), highlightClass(index + 2))}>{line}</p>
                       ))}
                       <div className="mt-12 h-28 rounded bg-[#f0f0ec]" />
                       <div className="h-2 w-4/5 rounded bg-[#e4e4df]" />
@@ -262,8 +295,8 @@ export function PdfApp() {
         <aside className={cn("hidden w-64 shrink-0 flex-col border-l border-border bg-sidebar", !roomOpen && "xl:flex")}>
           <div className="border-b border-border px-4 py-3"><p className="text-xs font-semibold">PDF tools</p><p className="mt-0.5 text-[11px] text-muted-foreground">Review and annotate safely</p></div>
           <div className="flex flex-col gap-2 p-4"><button onClick={() => { setIsEditing(true); setHighlightMode((value) => !value) }} aria-pressed={highlightMode && isEditing} className={cn("flex items-center gap-3 rounded-lg border p-3 text-left transition-colors hover:bg-accent", highlightMode && isEditing ? "border-amber-300/50 bg-amber-300/10" : "border-border bg-card/50")}><Highlighter className="size-4 text-amber-300" /><span><span className="block text-xs font-medium">Highlight</span><span className="text-[10px] text-muted-foreground">{highlightMode && isEditing ? "Highlight mode is on" : "Mark important text"}</span></span></button><button onClick={() => document.getElementById("pdf-note-input")?.focus()} className="flex items-center gap-3 rounded-lg border border-border bg-card/50 p-3 text-left transition-colors hover:bg-accent"><StickyNote className="size-4 text-sky-300" /><span><span className="block text-xs font-medium">Add annotation</span><span className="text-[10px] text-muted-foreground">Keep a private note</span></span></button></div>
-          <div className="mt-2 border-t border-border px-4 py-3"><p className="mb-2 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Notes</p><div className="flex gap-2"><input id="pdf-note-input" value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) addNote() }} placeholder="Add a note..." className="min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-1.5 text-xs outline-none focus:border-primary" /><button onClick={addNote} className="rounded-md bg-primary px-2 text-xs text-primary-foreground">Add</button></div><div className="mt-3 flex flex-col gap-2">{notes.map((item, index) => <div key={`${item}-${index}`} className="flex gap-2 rounded-md bg-card p-2 text-[11px] text-muted-foreground"><StickyNote className="mt-0.5 size-3 shrink-0 text-sky-300" />{item}<button onClick={() => setNotes((items) => items.filter((_, i) => i !== index))} className="ml-auto self-start text-muted-foreground hover:text-foreground" aria-label="Remove note"><X className="size-3" /></button></div>)}</div></div>
-          <div className="mt-auto border-t border-border p-4"><label className="flex items-center gap-2 rounded-md border border-border bg-background px-2 py-1.5"><Search className="size-3.5 text-muted-foreground" /><input value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search document" className="min-w-0 flex-1 bg-transparent text-xs outline-none" /></label><p className="mt-2 text-[10px] text-muted-foreground">{search ? `Searching for “${search}”` : "Search is ready"}</p></div>
+          <div className="mt-2 border-t border-border px-4 py-3"><p className="mb-2 text-[10px] font-semibold uppercase tracking-widest text-muted-foreground">Notes</p><div className="flex gap-2"><input id="pdf-note-input" aria-label="New note" value={note} onChange={(e) => setNote(e.target.value)} onKeyDown={(e) => { if (e.key === "Enter" && !e.nativeEvent.isComposing) addNote() }} placeholder="Add a note..." className="min-w-0 flex-1 rounded-md border border-border bg-background px-2 py-1.5 text-xs outline-none focus:border-primary" /><button onClick={addNote} className="rounded-md bg-primary px-2 text-xs text-primary-foreground">Add</button></div><div className="mt-3 flex flex-col gap-2">{notes.map((item, index) => <div key={`${item}-${index}`} className="flex gap-2 rounded-md bg-card p-2 text-[11px] text-muted-foreground"><StickyNote className="mt-0.5 size-3 shrink-0 text-sky-300" />{item}<button onClick={() => setNotes((items) => items.filter((_, i) => i !== index))} className="ml-auto self-start text-muted-foreground hover:text-foreground" aria-label="Remove note"><X className="size-3" /></button></div>)}</div></div>
+          <div className="mt-auto border-t border-border p-4"><label className="flex items-center gap-2 rounded-md border border-border bg-background px-2 py-1.5"><Search className="size-3.5 text-muted-foreground" /><input aria-label="Search document" value={search} onChange={(e) => setSearch(e.target.value)} placeholder="Search document" className="min-w-0 flex-1 bg-transparent text-xs outline-none" /></label>{query ? (matchCount > 0 ? <div className="mt-2 flex items-center justify-between gap-2"><p className="text-[10px] text-muted-foreground">{matchCount} match{matchCount === 1 ? "" : "es"} on page{matchingPages.length === 1 ? "" : "s"} {matchingPages.map((pageIndex) => pageIndex + 1).join(", ")}</p><button type="button" onClick={goToNextMatch} className="shrink-0 rounded border border-border px-2 py-1 text-[10px] text-muted-foreground transition-colors hover:bg-accent hover:text-foreground">Next match</button></div> : <p className="mt-2 text-[10px] text-muted-foreground">{"No matches for “"}{search.trim()}{"”"}</p>) : <p className="mt-2 text-[10px] text-muted-foreground">{pdfSource ? "Search works on the sample document. Uploaded PDFs open in their original viewer." : "Search is ready"}</p>}</div>
         </aside>
       </div>
     </section>

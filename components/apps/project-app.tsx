@@ -11,6 +11,7 @@ import { useWebWorkspace } from "@/lib/use-web-workspace"
 import { cn } from "@/lib/utils"
 
 const TASK_STATUSES = new Set(["Not started", "In progress", "Complete", "Ready"])
+const TASK_BOARD_COLUMNS = ["Not started", "In progress", "Ready", "Complete"]
 const DATE_PATTERN = /^\d{4}-\d{2}-\d{2}$/
 const MAX_TASKS = 500
 
@@ -73,7 +74,6 @@ export function ProjectApp() {
   const [importStatus, setImportStatus] = useState<{ tone: "error" | "info"; text: string } | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const tasks = projectTasks
-  const maxDays = Math.max(...tasks.map((task) => task.duration + tasks.indexOf(task) * 3), 1)
 
   const { status, updatedAt, error } = useWebWorkspace<ProjectTask[]>(
     "project",
@@ -293,8 +293,8 @@ export function ProjectApp() {
             )}
 
             {view === "tasks" && (
-              <div className="grid gap-4 md:grid-cols-3">
-                {["In progress", "Ready", "Not started"].map((column) => (
+              <div className="grid gap-4 md:grid-cols-2">
+                {TASK_BOARD_COLUMNS.map((column) => (
                   <div key={column} className="rounded-xl border border-border bg-card p-3">
                     <div className="mb-3 flex items-center justify-between">
                       <h2 className="text-sm font-medium">{column}</h2>
@@ -302,9 +302,12 @@ export function ProjectApp() {
                     </div>
                     <div className="flex flex-col gap-2">
                       {tasks.filter((t) => t.status === column).map((task) => (
-                        <div key={task.id} className="rounded-lg border border-border/70 bg-background p-3">
-                          <p className="text-sm font-medium">{task.name}</p>
-                          <p className="mt-1 text-[11px] text-muted-foreground">{task.owner} · {task.duration} days</p>
+                        <div key={task.id} className={cn("rounded-lg border border-border/70 bg-background p-3", task.status === "Complete" && "opacity-80")}>
+                          <p className={cn("text-sm font-medium", task.status === "Complete" && "line-through decoration-muted-foreground/60")}>{task.name}</p>
+                          <p className="mt-1 flex items-center gap-1 text-[11px] text-muted-foreground">
+                            {task.status === "Complete" && <CheckCircle2 className="size-3 shrink-0 text-primary" aria-hidden="true" />}
+                            {task.owner} · {task.duration} days
+                          </p>
                         </div>
                       ))}
                     </div>

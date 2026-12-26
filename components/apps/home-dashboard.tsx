@@ -55,7 +55,7 @@ const CARDS: {
   {
     key: "code",
     title: "notjustacode",
-    desc: "Build HTML, CSS, and JavaScript with a live preview and shared rooms.",
+    desc: "Write HTML with a live preview, device sizes, and shared rooms.",
     icon: Code2,
     color: "#67e8f9",
     cta: "Open code",

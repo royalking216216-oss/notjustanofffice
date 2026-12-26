@@ -148,6 +148,7 @@ export function SheetApp() {
           </span>
           <span className="text-muted-foreground">=</span>
           <input
+            aria-label="Formula bar"
             value={cells[selected] ?? ""}
             onChange={(e) => setCell(selected, e.target.value)}
             placeholder="Enter a value or =SUM(B2:B10)"

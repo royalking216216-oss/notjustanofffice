@@ -246,6 +246,33 @@ export function tasksToCsv(tasks: ExportTask[]) {
   return toCsv(rows)
 }
 
+export type DiagramConnector = { x1: number; y1: number; x2: number; y2: number }
+
+function connectorReach(shape: DiagramShape) {
+  // A rotated decision box sticks out further than a plain process box.
+  return shape.kind === "decision" ? 64 : 60
+}
+
+// Connects process/decision shapes that sit in the same row, left to right, so arrows follow the shapes.
+export function diagramConnectors(shapes: DiagramShape[]): DiagramConnector[] {
+  const nodes = shapes
+    .filter((shape) => shape.kind === "process" || shape.kind === "decision")
+    .slice()
+    .sort((a, b) => a.x - b.x)
+  const connectors: DiagramConnector[] = []
+  for (let index = 0; index < nodes.length - 1; index++) {
+    const from = nodes[index]
+    const to = nodes[index + 1]
+    if (Math.abs(from.y - to.y) > 80) continue
+    const x1 = from.x + connectorReach(from)
+    const x2 = to.x - connectorReach(to)
+    if (x2 <= x1) continue
+    const y = Math.round((from.y + to.y) / 2)
+    connectors.push({ x1, y1: y, x2, y2: y })
+  }
+  return connectors
+}
+
 function escapeXml(value: string) {
   return value
     .replaceAll("&", "&amp;")
@@ -257,6 +284,12 @@ function escapeXml(value: string) {
 export function diagramToSvg(shapes: DiagramShape[]) {
   const width = 1000
   const height = 700
+  const connectors = diagramConnectors(shapes)
+    .map(
+      (line) =>
+        `<line x1="${line.x1}" y1="${line.y1}" x2="${line.x2}" y2="${line.y2}" stroke="#64748b" stroke-width="2" marker-end="url(#arrow)"/>`,
+    )
+    .join("")
   const body = shapes
     .map((shape) => {
       const x = shape.x - 60
@@ -271,7 +304,7 @@ export function diagramToSvg(shapes: DiagramShape[]) {
       ].join("")
     })
     .join("")
-  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><rect width="100%" height="100%" fill="#15232e"/>${body}</svg>\n`
+  return `<?xml version="1.0" encoding="UTF-8"?>\n<svg xmlns="http://www.w3.org/2000/svg" width="${width}" height="${height}" viewBox="0 0 ${width} ${height}"><defs><marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto"><path d="M0,0 L8,4 L0,8" fill="none" stroke="#64748b"/></marker></defs><rect width="100%" height="100%" fill="#15232e"/>${connectors}${body}</svg>\n`
 }
 
 // Mirrors the notjustanpdf paper canvas in pdf-app: warm paper, tracked header, hairlines, ink hierarchy.

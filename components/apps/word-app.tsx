@@ -16,12 +16,30 @@ import {
   LockKeyhole,
   Upload,
   Users,
+  X,
 } from "lucide-react"
 import { useSuite } from "@/components/suite-context"
 import { cn } from "@/lib/utils"
 import mammoth from "mammoth/mammoth.browser"
 import { buildDocxBlob, buildLegacyDocHtml } from "@/lib/word-export"
 import { MultiRoomView } from "@/components/apps/multi-room-view"
+
+const DOCX_MIME = "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+const ACTIVE_ATTRIBUTE = /^on/i
+const ACTIVE_URL = /^(\s)*(javascript|vbscript|data):/i
+const RISKY_TAGS = ["script", "iframe", "object", "embed", "form", "link", "meta", "style"]
+
+function containsActiveMarkup(markup: string) {
+  const doc = new DOMParser().parseFromString(markup, "text/html")
+  if (RISKY_TAGS.some((tag) => doc.getElementsByTagName(tag).length > 0)) return true
+  return Array.from(doc.getElementsByTagName("*")).some((node) =>
+    Array.from(node.attributes).some(
+      (attribute) =>
+        ACTIVE_ATTRIBUTE.test(attribute.name) ||
+        (/^(href|src|xlink:href)$/i.test(attribute.name) && ACTIVE_URL.test(attribute.value)),
+    ),
+  )
+}
 
 const TOOLS = [
   { cmd: "bold", icon: Bold, label: "Bold" },
@@ -40,6 +58,7 @@ export function WordApp() {
   const [downloadOpen, setDownloadOpen] = useState(false)
   const [downloaded, setDownloaded] = useState(false)
   const [securityWarning, setSecurityWarning] = useState<string | null>(null)
+  const [importError, setImportError] = useState<string | null>(null)
   const [readOnly, setReadOnly] = useState(false)
   const [roomOpen, setRoomOpen] = useState(false)
   const [dropActive, setDropActive] = useState(false)
@@ -104,7 +123,7 @@ export function WordApp() {
     const encrypted = /\.(enc|encrypted|locked)$/i.test(name) || /encrypted/i.test(file.type)
     if (encrypted) return { suspicious: true, encrypted: true, reason: "This file appears to be encrypted or locked. It was opened in read-only mode." }
 
-    if (/\.docx$/i.test(name) || file.type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document") {
+    if (/\.docx$/i.test(name) || file.type === DOCX_MIME) {
       const bytes = new Uint8Array(await file.arrayBuffer())
       const signature = new TextDecoder("latin1").decode(bytes)
       if (bytes[0] !== 0x50 || bytes[1] !== 0x4b) {
@@ -115,7 +134,7 @@ export function WordApp() {
         [/activeX|oleObject|embeddings/i, "embedded executable object"],
         [/externalLinks|TargetMode="External"/i, "external link"],
         [/encryptedPackage|EncryptionInfo|EncryptedPackage/i, "encrypted package"],
-        [/msi|\\.exe|\\.dll|powershell|wscript|cmd\\.exe/i, "executable or script reference"],
+        [/\.(msi|exe|dll)\b|powershell|wscript|cmd\.exe/i, "executable or script reference"],
       ]
       const match = indicators.find(([pattern]) => pattern.test(signature))
       if (match) return { suspicious: true, encrypted: /encrypt/i.test(match[1]), reason: `Potentially unsafe content detected: ${match[1]}. The document is read-only until you verify it.` }
@@ -123,7 +142,7 @@ export function WordApp() {
 
     if (/\.(html?|svg)$/i.test(name) || file.type.includes("html") || file.type.includes("svg")) {
       const text = await file.text()
-      if (/<script|javascript:|on[a-z]+\s*=|<iframe|<object|<embed/i.test(text)) {
+      if (containsActiveMarkup(text)) {
         return { suspicious: true, encrypted: false, reason: "Active scripts or embedded content were detected. The document is read-only and unsafe markup will be removed." }
       }
     }
@@ -133,10 +152,10 @@ export function WordApp() {
   const sanitizeImportedHtml = (html: string) => {
     const parser = new DOMParser()
     const doc = parser.parseFromString(html, "text/html")
-    doc.querySelectorAll("script, iframe, object, embed, form, link, meta, style").forEach((node) => node.remove())
+    RISKY_TAGS.forEach((tag) => Array.from(doc.getElementsByTagName(tag)).forEach((node) => node.remove()))
     doc.querySelectorAll("*").forEach((node) => {
       Array.from(node.attributes).forEach((attribute) => {
-        if (/^on/i.test(attribute.name) || /^(href|src)$/i.test(attribute.name) && /^(javascript|data):/i.test(attribute.value)) {
+        if (ACTIVE_ATTRIBUTE.test(attribute.name) || (/^(href|src|xlink:href)$/i.test(attribute.name) && ACTIVE_URL.test(attribute.value))) {
           node.removeAttribute(attribute.name)
         }
       })
@@ -145,17 +164,33 @@ export function WordApp() {
   }
 
   const importDocumentFile = async (file: File) => {
+    setImportError(null)
+    const name = file.name.toLowerCase()
+    const isDocx = /\.docx$/i.test(name) || file.type === DOCX_MIME
+    const isLegacyDoc = /\.doc$/i.test(name) || file.type === "application/msword"
+    if (isLegacyDoc) {
+      const bytes = new Uint8Array(await file.arrayBuffer())
+      const isBinaryWordFile = bytes[0] === 0xd0 && bytes[1] === 0xcf && bytes[2] === 0x11 && bytes[3] === 0xe0
+      if (isBinaryWordFile) {
+        setImportError(`${file.name} is a legacy binary Word file, which can't be read in the browser. Save it as .docx and upload it again.`)
+        return
+      }
+    }
+
     const inspection = await inspectFile(file)
     setSecurityWarning(inspection.reason ?? null)
     setReadOnly(inspection.suspicious)
     let imported: string
     try {
-      if (/\.docx$/i.test(file.name) || file.type === "application/vnd.openxmlformats-officedocument.wordprocessingml.document") {
+      if (isDocx) {
         const result = await mammoth.convertToHtml({ arrayBuffer: await file.arrayBuffer() })
         imported = result.value
+      } else if (/\.html?$/i.test(name) || file.type.includes("html") || isLegacyDoc) {
+        // Legacy .doc files saved as web pages are HTML, so they can be read and sanitized like any other HTML file.
+        imported = await file.text()
       } else {
         const text = await file.text()
-        imported = file.type.includes("html") || /\.html?$/i.test(file.name) ? text : `<p>${text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br/>" )}</p>`
+        imported = `<p>${text.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/\n/g, "<br/>" )}</p>`
       }
     } catch {
       setSecurityWarning("This file could not be safely parsed. It was opened in read-only mode.")
@@ -314,6 +349,16 @@ export function WordApp() {
             )}
           </div>
         </div>
+
+        {importError && (
+          <div role="alert" className="flex items-start gap-3 border-b border-rose-400/30 bg-rose-500/10 px-4 py-3 text-rose-200">
+            <ShieldAlert className="mt-0.5 size-4 shrink-0 text-rose-300" />
+            <p className="min-w-0 flex-1 text-xs leading-5">{importError}</p>
+            <button type="button" onClick={() => setImportError(null)} aria-label="Dismiss upload error" className="text-rose-200/70 hover:text-rose-100">
+              <X className="size-3.5" />
+            </button>
+          </div>
+        )}
 
         {securityWarning && (
           <div role="alert" className="flex items-start gap-3 border-b border-amber-500/30 bg-amber-500/10 px-4 py-3 text-amber-100">

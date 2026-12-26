@@ -1,6 +1,6 @@
 "use client"
 
-import { createContext, useContext, useState, useCallback, useRef, type Dispatch, type ReactNode, type SetStateAction } from "react"
+import { createContext, useContext, useEffect, useState, useCallback, useRef, type Dispatch, type ReactNode, type SetStateAction } from "react"
 import { CODE_STARTER } from "@/lib/code-template"
 import { DEFAULT_DIAGRAM_SHAPES, downloadWorkspaceExport, type DiagramShape } from "@/lib/export-formats"
 import { SEED_PROJECT_TASKS } from "@/lib/project-seed"
@@ -92,6 +92,13 @@ export function SuiteProvider({ children }: { children: ReactNode }) {
   const [codeMode, setCodeMode] = useState<"single" | "multi" | null>(null)
   const [pendingWorkspaceExitApp, setPendingWorkspaceExitApp] = useState<AppKey | null>(null)
   const roomExitHandlerRef = useRef<((navigate: () => void) => void) | null>(null)
+
+  useEffect(() => {
+    // Opening a shared notjustacode link should land in the editor that reads it.
+    if (typeof window !== "undefined" && window.location.hash.startsWith("#code-preview=")) {
+      setActiveAppState("code")
+    }
+  }, [])
 
   const registerRoomExitHandler = useCallback((handler: ((navigate: () => void) => void) | null) => {
     roomExitHandlerRef.current = handler
