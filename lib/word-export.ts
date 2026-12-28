@@ -266,10 +266,9 @@ function orderedListNumbering() {
 export async function buildDocxBlob(bodyHtml: string, title: string): Promise<Blob> {
   const container = document.createElement("div")
   container.innerHTML = bodyHtml
-  const children: Paragraph[] = [
-    new Paragraph({ heading: HeadingLevel.TITLE, children: [new TextRun(title)], spacing: { after: 240 } }),
-    ...collectParagraphs(container),
-  ]
+  const children: Paragraph[] = collectParagraphs(container)
+  if (!children.length) children.push(new Paragraph({ children: [] }))
+  // The document name stays in the file name and metadata; it is not added to the page body.
   const file = new Document({
     creator: "notjustanoffice",
     title,
@@ -286,5 +285,5 @@ function escapeHtml(value: string) {
 
 export function buildLegacyDocHtml(bodyHtml: string, title: string) {
   const heading = escapeHtml(title)
-  return `<!DOCTYPE html><html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>${heading}</title><style>@page{size:letter;margin:1in}body{font-family:Calibri,Arial,sans-serif;font-size:11pt;line-height:1.5;color:#1a1a1a}h1{font-size:20pt}ul,ol{padding-left:24px}</style></head><body><h1>${heading}</h1>${bodyHtml}</body></html>`
+  return `<!DOCTYPE html><html xmlns:o="urn:schemas-microsoft-com:office:office" xmlns:w="urn:schemas-microsoft-com:office:word" xmlns="http://www.w3.org/TR/REC-html40"><head><meta charset="utf-8"><title>${heading}</title><style>@page{size:letter;margin:1in}body{font-family:Calibri,Arial,sans-serif;font-size:11pt;line-height:1.5;color:#1a1a1a}h1{font-size:20pt}ul,ol{padding-left:24px}</style></head><body>${bodyHtml}</body></html>`
 }

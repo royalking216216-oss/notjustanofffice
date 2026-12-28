@@ -8,7 +8,8 @@ import { useSuite } from "@/components/suite-context"
 import { cn } from "@/lib/utils"
 import { PdfRoomBody, SheetRoomBody, SlideRoomBody } from "@/components/apps/room-document-bodies"
 import { parsePdfRoom, parseSheetRoom, parseSlideRoom } from "@/lib/room-documents"
-import { buildPdfBlob, buildSlidesPptx, downloadBlob, sheetToCsv } from "@/lib/export-formats"
+import { buildPdfBlob, buildSlidesPptx, downloadBlob, evaluateSheet } from "@/lib/export-formats"
+import { buildXlsxBlob } from "@/lib/xlsx"
 
 const roomStarter = `<!doctype html>\n<html lang="en">\n  <head><title>Shared room</title></head>\n  <body>\n    <h1>Shared HTML room</h1>\n    <p>Anyone with the room code can edit this document.</p>\n  </body>\n</html>`
 
@@ -35,7 +36,8 @@ const buttonClass = "flex items-center gap-2 rounded-lg border border-border px-
 async function downloadRoomDocument(content: string, variant: RoomVariant, code: string) {
   const name = `room-${code.toLowerCase()}`
   if (variant === "sheet") {
-    downloadBlob(new Blob([sheetToCsv(parseSheetRoom(content))], { type: "text/csv;charset=utf-8" }), `${name}.csv`)
+    const cells = parseSheetRoom(content)
+    downloadBlob(await buildXlsxBlob(cells, evaluateSheet(cells)), `${name}.xlsx`)
     return
   }
   if (variant === "slide") {

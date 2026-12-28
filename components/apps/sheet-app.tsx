@@ -5,6 +5,7 @@ import { Download, TableProperties, Upload, Users, X } from "lucide-react"
 import { useSuite } from "@/components/suite-context"
 import { evalFormula } from "@/lib/formula"
 import { downloadBlob, evaluateSheet, sheetToCsv } from "@/lib/export-formats"
+import { buildXlsxBlob, isXlsxFile, parseXlsxFile } from "@/lib/xlsx"
 import { parseDelimited, rowsToCells } from "@/lib/delimited"
 import { cn } from "@/lib/utils"
 import { MultiRoomView } from "@/components/apps/multi-room-view"
@@ -20,25 +21,28 @@ export function SheetApp() {
   const [editing, setEditing] = useState<string | null>(null)
   const [roomOpen, setRoomOpen] = useState(false)
   const [dragActive, setDragActive] = useState(false)
+  const [downloadOpen, setDownloadOpen] = useState(false)
+  const [exporting, setExporting] = useState(false)
   const [importStatus, setImportStatus] = useState<{ tone: "error" | "info"; text: string } | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
 
   const importSheetFile = async (file: File) => {
-    if (!/\.(csv|tsv|txt)$/i.test(file.name) && !file.type.startsWith("text/")) {
-      setImportStatus({ tone: "error", text: "That file isn't a spreadsheet export. Upload a .csv or .tsv file." })
+    const xlsx = isXlsxFile(file)
+    if (!xlsx && !/\.(csv|tsv|txt)$/i.test(file.name) && !file.type.startsWith("text/")) {
+      setImportStatus({ tone: "error", text: "That file isn't a spreadsheet. Upload a .xlsx, .csv or .tsv file." })
       return
     }
     try {
-      const rows = parseDelimited(await file.text())
-      const imported = rowsToCells(rows)
+      const imported = xlsx ? await parseXlsxFile(file) : rowsToCells(parseDelimited(await file.text()))
       if (!Object.keys(imported).length) throw new Error("That file has no values to import.")
       // Uploading a file replaces the sheet so the grid shows exactly what was uploaded.
       replaceCells(imported)
       setSelected("A1")
       setEditing(null)
+      const rowCount = new Set(Object.keys(imported).map((ref) => ref.replace(/^[A-Z]+/, ""))).size
       setImportStatus({
         tone: "info",
-        text: `Imported ${rows.length} row${rows.length === 1 ? "" : "s"} from ${file.name}. It replaced the sheet.`,
+        text: `Imported ${rowCount} row${rowCount === 1 ? "" : "s"} from ${file.name}. It replaced the sheet.`,
       })
     } catch (error) {
       setImportStatus({
@@ -84,9 +88,21 @@ export function SheetApp() {
     return resolve
   }, [cells])
 
+  const downloadXlsx = async () => {
+    if (exporting) return
+    setExporting(true)
+    try {
+      downloadBlob(await buildXlsxBlob(cells, evaluateSheet(cells)), "notjustaexcel.xlsx")
+    } finally {
+      setExporting(false)
+      setDownloadOpen(false)
+    }
+  }
+
   const downloadCsv = () => {
     const file = sheetToCsv(cells, evaluateSheet(cells))
     downloadBlob(new Blob([file], { type: "text/csv;charset=utf-8" }), "notjustaexcel.csv")
+    setDownloadOpen(false)
   }
 
   const populateSheet = () => {
@@ -127,7 +143,7 @@ export function SheetApp() {
       <input
         ref={inputRef}
         type="file"
-        accept=".csv,.tsv,.txt,text/csv,text/tab-separated-values,text/plain"
+        accept=".xlsx,.csv,.tsv,.txt,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet,text/csv,text/tab-separated-values,text/plain"
         className="hidden"
         onChange={(event) => {
           const file = event.target.files?.[0]
@@ -137,7 +153,7 @@ export function SheetApp() {
       />
       {dragActive && (
         <div className="pointer-events-none absolute inset-3 z-30 flex items-center justify-center rounded-2xl border-2 border-dashed border-primary bg-background/90 text-sm font-medium text-primary">
-          Drop a .csv or .tsv file to upload it
+          Drop a .xlsx, .csv or .tsv file to upload it
         </div>
       )}
       <div className="flex min-w-0 flex-1 flex-col">
@@ -168,13 +184,47 @@ export function SheetApp() {
           >
             <Users className="size-3.5" /> <span className="hidden sm:inline">Multi editor</span>
           </button>
-          <button
-            type="button"
-            onClick={downloadCsv}
-            className="flex items-center gap-1.5 rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90"
-          >
-            <Download className="size-3.5" /> Download CSV
-          </button>
+          <div className="relative">
+            <button
+              type="button"
+              onClick={() => setDownloadOpen((open) => !open)}
+              onBlur={() => setTimeout(() => setDownloadOpen(false), 150)}
+              disabled={exporting}
+              aria-haspopup="menu"
+              aria-expanded={downloadOpen}
+              className="flex items-center gap-1.5 rounded-md bg-primary px-2.5 py-1.5 text-xs font-medium text-primary-foreground transition-opacity hover:opacity-90 disabled:opacity-60"
+            >
+              <Download className="size-3.5" /> {exporting ? "Preparing…" : "Download"}
+            </button>
+            {downloadOpen && (
+              <div
+                role="menu"
+                aria-label="Download sheet"
+                className="absolute right-0 top-full z-20 mt-1.5 w-52 overflow-hidden rounded-lg border border-border bg-popover py-1 shadow-2xl shadow-black/40"
+              >
+                <button
+                  type="button"
+                  role="menuitem"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={() => void downloadXlsx()}
+                  className="flex w-full flex-col items-start px-3 py-1.5 text-left transition-colors hover:bg-accent"
+                >
+                  <span className="text-sm text-foreground">Excel workbook (.xlsx)</span>
+                  <span className="text-[11px] text-muted-foreground">Keeps live formulas</span>
+                </button>
+                <button
+                  type="button"
+                  role="menuitem"
+                  onMouseDown={(e) => e.preventDefault()}
+                  onClick={downloadCsv}
+                  className="flex w-full flex-col items-start px-3 py-1.5 text-left transition-colors hover:bg-accent"
+                >
+                  <span className="text-sm text-foreground">CSV (.csv)</span>
+                  <span className="text-[11px] text-muted-foreground">Plain text table</span>
+                </button>
+              </div>
+            )}
+          </div>
         </div>
 
         {importStatus && (
