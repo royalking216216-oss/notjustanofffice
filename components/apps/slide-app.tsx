@@ -27,6 +27,28 @@ export function SlideApp() {
   const [importStatus, setImportStatus] = useState<ImportStatus | null>(null)
   const inputRef = useRef<HTMLInputElement>(null)
   const current = slides[activeSlide]
+  const currentBackground = current?.background
+  const hasBackground = Boolean(currentBackground?.image || currentBackground?.color)
+  const lightBackground = hasBackground && currentBackground?.tone === "light"
+  const inkClass = lightBackground ? "text-slate-900" : "text-foreground"
+  const dotClass = lightBackground ? "bg-sky-600" : "bg-primary"
+  const surfaceStyle = currentBackground
+    ? {
+        backgroundColor: currentBackground.color ? `#${currentBackground.color}` : undefined,
+        backgroundImage: currentBackground.image ? `url("${currentBackground.image}")` : undefined,
+        backgroundSize: "cover",
+        backgroundPosition: "center",
+      }
+    : undefined
+  const thumbnailStyle = (background?: Slide["background"]) =>
+    background
+      ? {
+          backgroundColor: background.color ? `#${background.color}` : undefined,
+          backgroundImage: background.image ? `url("${background.image}")` : undefined,
+          backgroundSize: "cover",
+          backgroundPosition: "center",
+        }
+      : undefined
 
   const downloadPptx = async () => {
     if (exporting) return
@@ -162,8 +184,10 @@ export function SlideApp() {
           <div key={s.id} className="group relative">
             <button
               onClick={() => setActiveSlide(i)}
+              style={thumbnailStyle(s.background)}
               className={cn(
                 "aspect-video w-full overflow-hidden rounded-lg border bg-card p-2 text-left transition-colors",
+                s.background?.tone === "light" && "text-slate-900",
                 i === activeSlide ? "border-primary ring-1 ring-primary" : "border-border hover:border-foreground/30",
               )}
             >
@@ -249,20 +273,34 @@ export function SlideApp() {
         {/* Canvas */}
         <div className="flex min-w-0 flex-1 items-center justify-center overflow-auto scroll-thin bg-background/50 p-6">
           {current && (
-            <div className="aspect-video w-full max-w-3xl rounded-2xl border border-border bg-card p-10 shadow-2xl shadow-black/30 lg:p-14">
-              <div className="mb-3 flex items-center gap-1 text-[11px] text-muted-foreground">
+            <div
+              style={surfaceStyle}
+              className={cn(
+                "aspect-video w-full max-w-3xl rounded-2xl border border-border p-10 shadow-2xl shadow-black/30 lg:p-14",
+                hasBackground ? "bg-cover bg-center" : "bg-card",
+              )}
+            >
+              <div
+                className={cn(
+                  "mb-3 flex items-center gap-1 text-[11px]",
+                  lightBackground ? "text-slate-700" : "text-muted-foreground",
+                )}
+              >
                 <FilePlus2 className="size-3.5" /> Upload a .pptx, or drop it anywhere to open its slides
               </div>
               <input
                 value={current.title}
                 onChange={(e) => updateSlide(activeSlide, { title: e.target.value })}
                 aria-label="Slide title"
-                className="w-full border-b border-transparent bg-transparent pb-2 text-2xl font-semibold tracking-tight outline-none focus:border-border lg:text-3xl"
+                className={cn(
+                  "w-full border-b border-transparent bg-transparent pb-2 text-2xl font-semibold tracking-tight outline-none focus:border-border lg:text-3xl",
+                  inkClass,
+                )}
               />
               <ul className="mt-6 space-y-3">
                 {current.bullets.map((b, bi) => (
                   <li key={bi} className="flex items-start gap-3">
-                    <span className="mt-2 size-1.5 shrink-0 rounded-full bg-primary" />
+                    <span className={cn("mt-2 size-1.5 shrink-0 rounded-full", dotClass)} />
                     <input
                       value={b}
                       aria-label={`Bullet ${bi + 1}`}
@@ -271,7 +309,7 @@ export function SlideApp() {
                         bullets[bi] = e.target.value
                         updateSlide(activeSlide, { bullets })
                       }}
-                      className="flex-1 bg-transparent text-[15px] leading-relaxed text-foreground outline-none"
+                      className={cn("flex-1 bg-transparent text-[15px] leading-relaxed outline-none", inkClass)}
                     />
                     <button
                       onClick={() =>

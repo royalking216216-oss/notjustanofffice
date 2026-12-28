@@ -1,6 +1,8 @@
 import { buildDocxBlob } from "@/lib/word-export"
 import { SAMPLE_PDF_PAGES, type PdfPage } from "@/lib/pdf-sample"
 import { evalFormula } from "@/lib/formula"
+import { buildXlsxBlob } from "@/lib/xlsx"
+import type { SlideBackground } from "@/lib/pptx-import"
 
 export type DiagramShape = {
   id: number
@@ -11,7 +13,7 @@ export type DiagramShape = {
   color: string
 }
 
-export type ExportSlide = { id: string; title: string; bullets: string[] }
+export type ExportSlide = { id: string; title: string; bullets: string[]; background?: SlideBackground }
 
 export type ExportTask = {
   id: string
@@ -144,17 +146,33 @@ export async function buildSlidesPptx(slides: ExportSlide[]): Promise<Blob> {
   const sources = slides.length ? slides : [{ id: "empty", title: "Untitled slide", bullets: [] }]
   for (const item of sources) {
     const slide = pptx.addSlide()
-    slide.background = { color: SLIDE_THEME.backdrop }
-    slide.addShape(pptx.ShapeType.roundRect, {
-      x: CARD.x,
-      y: CARD.y,
-      w: CARD.w,
-      h: CARD.h,
-      rectRadius: 0.22,
-      fill: { color: SLIDE_THEME.card },
-      line: { color: SLIDE_THEME.border, width: 0.75, transparency: 89 },
-      shadow: { type: "outer", color: "000000", blur: 22, offset: 8, angle: 90, opacity: 0.35 },
-    })
+    const background = item.background
+    const customBackground = Boolean(background?.image || background?.color)
+    if (background?.image) {
+      const mime = /^data:(image\/[a-z0-9.+-]+);base64,/i.exec(background.image)?.[1] ?? "image/png"
+      const ext = mime === "image/jpeg" ? "jpeg" : mime.split("/")[1]?.replace("+xml", "") || "png"
+      slide.background = { data: background.image.replace(/^data:/, ""), path: `background.${ext}` }
+    } else if (background?.color) {
+      slide.background = { color: background.color.replace(/^#/, "") }
+    } else {
+      slide.background = { color: SLIDE_THEME.backdrop }
+    }
+    const lightInk = customBackground && background?.tone === "light"
+    const inkColor = lightInk ? "0F172A" : SLIDE_THEME.foreground
+    const dotColor = lightInk ? "0369A1" : SLIDE_THEME.primary
+
+    if (!customBackground) {
+      slide.addShape(pptx.ShapeType.roundRect, {
+        x: CARD.x,
+        y: CARD.y,
+        w: CARD.w,
+        h: CARD.h,
+        rectRadius: 0.22,
+        fill: { color: SLIDE_THEME.card },
+        line: { color: SLIDE_THEME.border, width: 0.75, transparency: 89 },
+        shadow: { type: "outer", color: "000000", blur: 22, offset: 8, angle: 90, opacity: 0.35 },
+      })
+    }
 
     const contentX = CARD.x + CARD_PAD
     const contentW = CARD.w - CARD_PAD * 2
@@ -166,7 +184,7 @@ export async function buildSlidesPptx(slides: ExportSlide[]): Promise<Blob> {
       fontFace: SLIDE_FONT,
       fontSize: 26,
       bold: true,
-      color: SLIDE_THEME.foreground,
+      color: inkColor,
       valign: "top",
       margin: 0,
       fit: "shrink",
@@ -203,8 +221,8 @@ export async function buildSlidesPptx(slides: ExportSlide[]): Promise<Blob> {
         y: cursorY + metrics.lineH / 2 - DOT_SIZE / 2,
         w: DOT_SIZE,
         h: DOT_SIZE,
-        fill: { color: SLIDE_THEME.primary },
-        line: { color: SLIDE_THEME.primary, width: 0 },
+        fill: { color: dotColor },
+        line: { color: dotColor, width: 0 },
       })
       slide.addText(text, {
         x: contentX + BULLET_TEXT_OFFSET,
@@ -213,7 +231,7 @@ export async function buildSlidesPptx(slides: ExportSlide[]): Promise<Blob> {
         h: textH + 0.06,
         fontFace: SLIDE_FONT,
         fontSize,
-        color: SLIDE_THEME.foreground,
+        color: inkColor,
         valign: "top",
         margin: 0,
         lineSpacingMultiple: 1.3,
@@ -443,7 +461,7 @@ export async function downloadWorkspaceExport(data: WorkspaceExport) {
       return
     case "sheet": {
       const resolve = evaluateSheet(data.cells)
-      downloadBlob(new Blob([sheetToCsv(data.cells, resolve)], { type: "text/csv;charset=utf-8" }), "notjustaexcel.csv")
+      downloadBlob(await buildXlsxBlob(data.cells, resolve), "notjustaexcel.xlsx")
       return
     }
     case "slide":

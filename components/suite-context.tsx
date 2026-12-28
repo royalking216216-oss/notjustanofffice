@@ -6,6 +6,7 @@ import { DEFAULT_DIAGRAM_SHAPES, downloadWorkspaceExport, type DiagramShape } fr
 import { SEED_PROJECT_TASKS } from "@/lib/project-seed"
 import { SAMPLE_PDF_PAGES, type PdfPage } from "@/lib/pdf-sample"
 import { deleteWebWorkspace } from "@/lib/use-web-workspace"
+import type { SlideBackground } from "@/lib/pptx-import"
 
 export type AppKey = "home" | "word" | "sheet" | "slide" | "pdf" | "visio" | "code" | "project" | "download"
 
@@ -26,6 +27,7 @@ export interface Slide {
   id: string
   title: string
   bullets: string[]
+  background?: SlideBackground
 }
 
 interface SuiteState {
