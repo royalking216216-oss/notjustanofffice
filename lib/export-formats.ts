@@ -124,6 +124,8 @@ const SLIDE_THEME = {
 const SLIDE_FONT = "Segoe UI"
 const CARD = { x: 0.45, y: 0.4, w: 9.1, h: 4.82 }
 const CARD_PAD = 0.7
+const SLIDE_W = 10
+const SLIDE_H = 5.625
 const LINE_HEIGHT_RATIO = 1.2 * 1.3
 const DOT_SIZE = 0.075
 const BULLET_TEXT_OFFSET = 0.26
@@ -147,7 +149,8 @@ export async function buildSlidesPptx(slides: ExportSlide[]): Promise<Blob> {
   for (const item of sources) {
     const slide = pptx.addSlide()
     const background = item.background
-    const customBackground = Boolean(background?.image || background?.color)
+    const pictures = background?.pictures ?? []
+    const customBackground = Boolean(background?.image || background?.color || pictures.length)
     if (background?.image) {
       const mime = /^data:(image\/[a-z0-9.+-]+);base64,/i.exec(background.image)?.[1] ?? "image/png"
       const ext = mime === "image/jpeg" ? "jpeg" : mime.split("/")[1]?.replace("+xml", "") || "png"
@@ -156,6 +159,21 @@ export async function buildSlidesPptx(slides: ExportSlide[]): Promise<Blob> {
       slide.background = { color: background.color.replace(/^#/, "") }
     } else {
       slide.background = { color: SLIDE_THEME.backdrop }
+    }
+    for (const picture of pictures) {
+      const x = picture.x * SLIDE_W
+      const y = picture.y * SLIDE_H
+      const w = picture.w * SLIDE_W
+      const h = picture.h * SLIDE_H
+      slide.addImage({
+        data: picture.image.replace(/^data:/, ""),
+        x,
+        y,
+        w,
+        h,
+        sizing: { type: "cover", w, h },
+        altText: "Slide background picture",
+      })
     }
     const lightInk = customBackground && background?.tone === "light"
     const inkColor = lightInk ? "0F172A" : SLIDE_THEME.foreground

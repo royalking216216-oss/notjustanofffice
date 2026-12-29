@@ -1,6 +1,20 @@
 import JSZip from "jszip"
 
-export type SlideBackground = { color?: string; image?: string; tone?: "light" | "dark" }
+export type SlidePictureShape = "rect" | "ellipse" | "arch" | "roundRect"
+export type SlidePicture = {
+  image: string
+  x: number
+  y: number
+  w: number
+  h: number
+  shape: SlidePictureShape
+}
+export type SlideBackground = {
+  color?: string
+  image?: string
+  tone?: "light" | "dark"
+  pictures?: SlidePicture[]
+}
 export type ImportedSlide = { title: string; bullets: string[]; background?: SlideBackground }
 
 const SLIDE_PATH_PATTERN = /^ppt\/slides\/slide(\d+)\.xml$/
@@ -9,6 +23,16 @@ const MAX_TITLE_LENGTH = 240
 const MAX_BULLET_LENGTH = 400
 const MAX_BULLETS = 12
 const MAX_BACKGROUND_BYTES = 5 * 1024 * 1024
+const MAX_PICTURE_LAYERS = 6
+const DEFAULT_SLIDE_SIZE = { cx: 12192000, cy: 6858000 }
+
+const PICTURE_SHAPES: Record<string, SlidePictureShape> = {
+  arch: "arch",
+  ellipse: "ellipse",
+  roundRect: "roundRect",
+  round1Rect: "roundRect",
+  round2SameRect: "roundRect",
+}
 
 const DRAWING_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
 const PRESENTATION_NS = "http://schemas.openxmlformats.org/presentationml/2006/main"
@@ -351,6 +375,201 @@ async function backgroundOf(
   return undefined
 }
 
+type SlideSize = { cx: number; cy: number }
+type Box = { x: number; y: number; cx: number; cy: number }
+
+type PictureCandidate = {
+  mediaPath: string
+  box?: Box
+  shape: SlidePictureShape
+  placeholder?: string
+}
+
+async function readSlideSize(zip: JSZip): Promise<SlideSize> {
+  try {
+    const xml = await zip.file("ppt/presentation.xml")?.async("string")
+    if (!xml) return DEFAULT_SLIDE_SIZE
+    const doc = new DOMParser().parseFromString(xml, "application/xml")
+    const size = doc.getElementsByTagNameNS(PRESENTATION_NS, "sldSz")[0]
+    const cx = Number(size?.getAttribute("cx"))
+    const cy = Number(size?.getAttribute("cy"))
+    if (Number.isFinite(cx) && Number.isFinite(cy) && cx > 0 && cy > 0) return { cx, cy }
+  } catch {
+    // Fall back to the standard 16:9 size when presentation.xml can't be read.
+  }
+  return DEFAULT_SLIDE_SIZE
+}
+
+function boxOf(element: Element): Box | null {
+  // Groups keep their transform in grpSpPr; prefer it so a nested picture's spPr isn't picked up.
+  const props =
+    element.getElementsByTagNameNS(PRESENTATION_NS, "grpSpPr")[0] ??
+    element.getElementsByTagNameNS(PRESENTATION_NS, "spPr")[0]
+  const xfrm = props?.getElementsByTagNameNS(DRAWING_NS, "xfrm")[0]
+  if (!xfrm) return null
+  const off = xfrm.getElementsByTagNameNS(DRAWING_NS, "off")[0]
+  const ext = xfrm.getElementsByTagNameNS(DRAWING_NS, "ext")[0]
+  const box = {
+    x: Number(off?.getAttribute("x")),
+    y: Number(off?.getAttribute("y")),
+    cx: Number(ext?.getAttribute("cx")),
+    cy: Number(ext?.getAttribute("cy")),
+  }
+  return Object.values(box).every((value) => Number.isFinite(value)) ? box : null
+}
+
+function absoluteBox(element: Element, tree: Element): Box | null {
+  let box = boxOf(element)
+  if (!box) return null
+  let parent = element.parentElement
+  while (parent && parent !== tree) {
+    if (parent.localName === "grpSp") {
+      const group = boxOf(parent)
+      const xfrm = parent
+        .getElementsByTagNameNS(PRESENTATION_NS, "grpSpPr")[0]
+        ?.getElementsByTagNameNS(DRAWING_NS, "xfrm")[0]
+      const chOff = xfrm?.getElementsByTagNameNS(DRAWING_NS, "chOff")[0]
+      const chExt = xfrm?.getElementsByTagNameNS(DRAWING_NS, "chExt")[0]
+      const chX = Number(chOff?.getAttribute("x"))
+      const chY = Number(chOff?.getAttribute("y"))
+      const chCx = Number(chExt?.getAttribute("cx"))
+      const chCy = Number(chExt?.getAttribute("cy"))
+      if (!group || ![chX, chY, chCx, chCy].every(Number.isFinite) || chCx <= 0 || chCy <= 0) return null
+      const scaleX = group.cx / chCx
+      const scaleY = group.cy / chCy
+      box = {
+        x: group.x + (box.x - chX) * scaleX,
+        y: group.y + (box.y - chY) * scaleY,
+        cx: box.cx * scaleX,
+        cy: box.cy * scaleY,
+      }
+    }
+    parent = parent.parentElement
+  }
+  return box
+}
+
+function placeholderKey(element: Element) {
+  const ph = element.getElementsByTagNameNS(PRESENTATION_NS, "ph")[0]
+  if (!ph) return undefined
+  const idx = ph.getAttribute("idx")
+  return idx ? `idx:${idx}` : `type:${ph.getAttribute("type") ?? "obj"}`
+}
+
+async function pictureCandidates(zip: JSZip, partPath: string, relsCache: RelsCache): Promise<PictureCandidate[]> {
+  try {
+    const xml = await zip.file(partPath)?.async("string")
+    if (!xml) return []
+    const doc = new DOMParser().parseFromString(xml, "application/xml")
+    if (doc.getElementsByTagName("parsererror").length) return []
+    const tree = doc.getElementsByTagNameNS(PRESENTATION_NS, "spTree")[0]
+    if (!tree) return []
+    const rels = await readRels(zip, partPath, relsCache)
+    const candidates: PictureCandidate[] = []
+    for (const element of Array.from(tree.getElementsByTagName("*"))) {
+      if (element.localName !== "pic" && element.localName !== "sp") continue
+      const props = element.getElementsByTagNameNS(PRESENTATION_NS, "spPr")[0]
+      const blipFill =
+        element.localName === "pic"
+          ? element.getElementsByTagNameNS(PRESENTATION_NS, "blipFill")[0]
+          : props?.getElementsByTagNameNS(DRAWING_NS, "blipFill")[0]
+      const blip = blipFill?.getElementsByTagNameNS(DRAWING_NS, "blip")[0]
+      const embed = blip?.getAttributeNS(RELATIONSHIP_NS, "embed") ?? blip?.getAttribute("r:embed")
+      const rel = embed ? rels.get(embed) : undefined
+      if (!rel) continue
+      const preset = props?.getElementsByTagNameNS(DRAWING_NS, "prstGeom")[0]?.getAttribute("prst") ?? ""
+      candidates.push({
+        mediaPath: resolvePart(partPath, rel.target),
+        box: absoluteBox(element, tree) ?? undefined,
+        shape: PICTURE_SHAPES[preset] ?? "rect",
+        placeholder: placeholderKey(element),
+      })
+    }
+    return candidates
+  } catch {
+    // Pictures are decoration; a malformed part shouldn't stop the import.
+    return []
+  }
+}
+
+async function partPathByRelType(zip: JSZip, partPath: string, typeSuffix: string, relsCache: RelsCache) {
+  const rels = await readRels(zip, partPath, relsCache)
+  for (const rel of rels.values()) {
+    if (!rel.type.endsWith(typeSuffix)) continue
+    const path = resolvePart(partPath, rel.target)
+    if (zip.file(path)) return path
+  }
+  return undefined
+}
+
+async function pictureLayersOf(
+  zip: JSZip,
+  slidePath: string,
+  slideSize: SlideSize,
+  relsCache: RelsCache,
+): Promise<SlidePicture[] | undefined> {
+  const [slideCandidates, layoutPath] = await Promise.all([
+    pictureCandidates(zip, slidePath, relsCache),
+    partPathByRelType(zip, slidePath, "/slideLayout", relsCache),
+  ])
+  const layoutCandidates = layoutPath ? await pictureCandidates(zip, layoutPath, relsCache) : []
+  const masterPath = layoutPath
+    ? await partPathByRelType(zip, layoutPath, "/slideMaster", relsCache)
+    : undefined
+  // Master placeholders are prompts, so only real artwork (logos, branding) carries over.
+  const masterPictures = masterPath
+    ? (await pictureCandidates(zip, masterPath, relsCache)).filter((candidate) => !candidate.placeholder)
+    : []
+
+  const layoutByPlaceholder = new Map<string, PictureCandidate>()
+  for (const candidate of layoutCandidates) {
+    if (candidate.box && candidate.placeholder && !layoutByPlaceholder.has(candidate.placeholder)) {
+      layoutByPlaceholder.set(candidate.placeholder, candidate)
+    }
+  }
+
+  // Layout artwork sits underneath the slide, and a slide placeholder replaces the matching layout one.
+  const slidePlaceholders = new Set<string>()
+  const resolvedSlide: PictureCandidate[] = []
+  for (const candidate of slideCandidates) {
+    if (candidate.placeholder) slidePlaceholders.add(candidate.placeholder)
+    if (candidate.box) {
+      resolvedSlide.push(candidate)
+      continue
+    }
+    const inherited = candidate.placeholder ? layoutByPlaceholder.get(candidate.placeholder) : undefined
+    if (inherited?.box) {
+      resolvedSlide.push({
+        ...candidate,
+        box: inherited.box,
+        shape: candidate.shape === "rect" ? inherited.shape : candidate.shape,
+      })
+    }
+  }
+  const underlay = layoutCandidates.filter(
+    (candidate) => candidate.box && !(candidate.placeholder && slidePlaceholders.has(candidate.placeholder)),
+  )
+
+  const layers: SlidePicture[] = []
+  const seen = new Set<string>()
+  for (const candidate of [...masterPictures, ...underlay, ...resolvedSlide]) {
+    if (layers.length >= MAX_PICTURE_LAYERS) break
+    const box = candidate.box
+    if (!box || seen.has(candidate.mediaPath)) continue
+    const x = box.x / slideSize.cx
+    const y = box.y / slideSize.cy
+    const w = box.cx / slideSize.cx
+    const h = box.cy / slideSize.cy
+    if (w < 0.02 || h < 0.02) continue
+    if (x > 0.98 || y > 0.98 || x + w < 0.02 || y + h < 0.02) continue
+    const image = await mediaDataUrl(zip, candidate.mediaPath)
+    if (!image) continue
+    seen.add(candidate.mediaPath)
+    layers.push({ image, x, y, w, h, shape: candidate.shape })
+  }
+  return layers.length ? layers : undefined
+}
+
 export async function parsePptxFile(file: File): Promise<ImportedSlide[]> {
   if (isLegacyPptFile(file)) {
     throw new Error("Legacy .ppt files can't be read. Save the deck as .pptx and upload it again.")
@@ -374,14 +593,25 @@ export async function parsePptxFile(file: File): Promise<ImportedSlide[]> {
 
   const paths = await orderedSlidePaths(zip)
   const theme = await readThemeColors(zip)
+  const slideSize = await readSlideSize(zip)
   const relsCache: RelsCache = new Map()
   const slides: ImportedSlide[] = []
   for (const path of paths.slice(0, MAX_SLIDES)) {
     const xml = await zip.file(path)?.async("string")
     if (!xml) continue
     const parsed = parseSlideXml(xml) ?? { title: `Slide ${slides.length + 1}`, bullets: [] }
-    const background = await backgroundOf(zip, path, theme, relsCache)
-    slides.push(background ? { ...parsed, background } : parsed)
+    const [base, pictures] = await Promise.all([
+      backgroundOf(zip, path, theme, relsCache),
+      pictureLayersOf(zip, path, slideSize, relsCache),
+    ])
+    if (!base && !pictures) {
+      slides.push(parsed)
+      continue
+    }
+    const background: SlideBackground = { ...base }
+    if (pictures) background.pictures = pictures
+    if (!background.tone && pictures) background.tone = await imageTone(pictures[0].image)
+    slides.push({ ...parsed, background })
   }
 
   if (!slides.length) throw new Error("No slides were found in that presentation.")

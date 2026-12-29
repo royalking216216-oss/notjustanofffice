@@ -1,10 +1,10 @@
 "use client"
 
-import { useRef, useState, type DragEvent } from "react"
+import { useRef, useState, type CSSProperties, type DragEvent } from "react"
 import { Download, Plus, Trash2, Presentation, Upload, FilePlus2, Users, X } from "lucide-react"
 import { useSuite, type Slide } from "@/components/suite-context"
 import { buildSlidesPptx, downloadBlob } from "@/lib/export-formats"
-import { isLegacyPptFile, isPptxFile, parsePptxFile } from "@/lib/pptx-import"
+import { isLegacyPptFile, isPptxFile, parsePptxFile, type SlidePicture } from "@/lib/pptx-import"
 import { MultiRoomView } from "@/components/apps/multi-room-view"
 import { serializeSlideRoom } from "@/lib/room-documents"
 import { cn } from "@/lib/utils"
@@ -18,6 +18,42 @@ const SLIDE_FILE_ACCEPT =
 
 type ImportStatus = { tone: "error" | "info"; text: string }
 
+const SLIDE_ASPECT = 16 / 9
+
+function pictureShapeStyle(picture: SlidePicture): CSSProperties {
+  if (picture.shape === "ellipse") return { borderRadius: "50%" }
+  if (picture.shape === "roundRect") return { borderRadius: "10%" }
+  if (picture.shape === "arch") {
+    // The arch preset is a half-circle top on straight sides, sized against the 16:9 slide.
+    const vertical = Math.min(50, (picture.w * SLIDE_ASPECT * 100) / (2 * picture.h))
+    return { borderRadius: `50% 50% 0 0 / ${vertical}% ${vertical}% 0 0` }
+  }
+  return {}
+}
+
+function SlidePictures({ background }: { background?: Slide["background"] }) {
+  if (!background?.pictures?.length) return null
+  return (
+    <>
+      {background.pictures.map((picture, index) => (
+        <div
+          key={index}
+          aria-hidden="true"
+          className="pointer-events-none absolute bg-cover bg-center"
+          style={{
+            left: `${picture.x * 100}%`,
+            top: `${picture.y * 100}%`,
+            width: `${picture.w * 100}%`,
+            height: `${picture.h * 100}%`,
+            backgroundImage: `url("${picture.image}")`,
+            ...pictureShapeStyle(picture),
+          }}
+        />
+      ))}
+    </>
+  )
+}
+
 export function SlideApp() {
   const { slides, setSlides, activeSlide, setActiveSlide, updateSlide } = useSuite()
   const [roomOpen, setRoomOpen] = useState(false)
@@ -28,7 +64,9 @@ export function SlideApp() {
   const inputRef = useRef<HTMLInputElement>(null)
   const current = slides[activeSlide]
   const currentBackground = current?.background
-  const hasBackground = Boolean(currentBackground?.image || currentBackground?.color)
+  const hasBackground = Boolean(
+    currentBackground?.image || currentBackground?.color || currentBackground?.pictures?.length,
+  )
   const lightBackground = hasBackground && currentBackground?.tone === "light"
   const inkClass = lightBackground ? "text-slate-900" : "text-foreground"
   const dotClass = lightBackground ? "bg-sky-600" : "bg-primary"
@@ -186,13 +224,21 @@ export function SlideApp() {
               onClick={() => setActiveSlide(i)}
               style={thumbnailStyle(s.background)}
               className={cn(
-                "aspect-video w-full overflow-hidden rounded-lg border bg-card p-2 text-left transition-colors",
+                "relative aspect-video w-full overflow-hidden rounded-lg border bg-card p-2 text-left transition-colors",
                 s.background?.tone === "light" && "text-slate-900",
                 i === activeSlide ? "border-primary ring-1 ring-primary" : "border-border hover:border-foreground/30",
               )}
             >
-              <span className="absolute left-1.5 top-1.5 text-[10px] text-muted-foreground">{i + 1}</span>
-              <div className="mt-3 line-clamp-2 text-[11px] font-medium leading-tight">{s.title}</div>
+              <SlidePictures background={s.background} />
+              <span
+                className={cn(
+                  "absolute left-1.5 top-1.5 z-10 text-[10px]",
+                  s.background?.tone === "light" ? "text-slate-700" : "text-muted-foreground",
+                )}
+              >
+                {i + 1}
+              </span>
+              <div className="relative z-10 mt-3 line-clamp-2 text-[11px] font-medium leading-tight">{s.title}</div>
             </button>
             {slides.length > 1 && (
               <button
@@ -276,59 +322,62 @@ export function SlideApp() {
             <div
               style={surfaceStyle}
               className={cn(
-                "aspect-video w-full max-w-3xl rounded-2xl border border-border p-10 shadow-2xl shadow-black/30 lg:p-14",
+                "relative aspect-video w-full max-w-3xl overflow-hidden rounded-2xl border border-border p-10 shadow-2xl shadow-black/30 lg:p-14",
                 hasBackground ? "bg-cover bg-center" : "bg-card",
               )}
             >
-              <div
-                className={cn(
-                  "mb-3 flex items-center gap-1 text-[11px]",
-                  lightBackground ? "text-slate-700" : "text-muted-foreground",
-                )}
-              >
-                <FilePlus2 className="size-3.5" /> Upload a .pptx, or drop it anywhere to open its slides
+              <SlidePictures background={currentBackground} />
+              <div className="relative z-10">
+                <div
+                  className={cn(
+                    "mb-3 flex items-center gap-1 text-[11px]",
+                    lightBackground ? "text-slate-700" : "text-muted-foreground",
+                  )}
+                >
+                  <FilePlus2 className="size-3.5" /> Upload a .pptx, or drop it anywhere to open its slides
+                </div>
+                <input
+                  value={current.title}
+                  onChange={(e) => updateSlide(activeSlide, { title: e.target.value })}
+                  aria-label="Slide title"
+                  className={cn(
+                    "w-full border-b border-transparent bg-transparent pb-2 text-2xl font-semibold tracking-tight outline-none focus:border-border lg:text-3xl",
+                    inkClass,
+                  )}
+                />
+                <ul className="mt-6 space-y-3">
+                  {current.bullets.map((b, bi) => (
+                    <li key={bi} className="flex items-start gap-3">
+                      <span className={cn("mt-2 size-1.5 shrink-0 rounded-full", dotClass)} />
+                      <input
+                        value={b}
+                        aria-label={`Bullet ${bi + 1}`}
+                        onChange={(e) => {
+                          const bullets = [...current.bullets]
+                          bullets[bi] = e.target.value
+                          updateSlide(activeSlide, { bullets })
+                        }}
+                        className={cn("flex-1 bg-transparent text-[15px] leading-relaxed outline-none", inkClass)}
+                      />
+                      <button
+                        onClick={() =>
+                          updateSlide(activeSlide, { bullets: current.bullets.filter((_, idx) => idx !== bi) })
+                        }
+                        className="mt-1 text-muted-foreground hover:text-destructive"
+                        aria-label="Remove bullet"
+                      >
+                        <Trash2 className="size-3.5" />
+                      </button>
+                    </li>
+                  ))}
+                </ul>
+                <button
+                  onClick={() => updateSlide(activeSlide, { bullets: [...current.bullets, "New point"] })}
+                  className="mt-4 flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
+                >
+                  <Plus className="size-3.5" /> Add bullet
+                </button>
               </div>
-              <input
-                value={current.title}
-                onChange={(e) => updateSlide(activeSlide, { title: e.target.value })}
-                aria-label="Slide title"
-                className={cn(
-                  "w-full border-b border-transparent bg-transparent pb-2 text-2xl font-semibold tracking-tight outline-none focus:border-border lg:text-3xl",
-                  inkClass,
-                )}
-              />
-              <ul className="mt-6 space-y-3">
-                {current.bullets.map((b, bi) => (
-                  <li key={bi} className="flex items-start gap-3">
-                    <span className={cn("mt-2 size-1.5 shrink-0 rounded-full", dotClass)} />
-                    <input
-                      value={b}
-                      aria-label={`Bullet ${bi + 1}`}
-                      onChange={(e) => {
-                        const bullets = [...current.bullets]
-                        bullets[bi] = e.target.value
-                        updateSlide(activeSlide, { bullets })
-                      }}
-                      className={cn("flex-1 bg-transparent text-[15px] leading-relaxed outline-none", inkClass)}
-                    />
-                    <button
-                      onClick={() =>
-                        updateSlide(activeSlide, { bullets: current.bullets.filter((_, idx) => idx !== bi) })
-                      }
-                      className="mt-1 text-muted-foreground hover:text-destructive"
-                      aria-label="Remove bullet"
-                    >
-                      <Trash2 className="size-3.5" />
-                    </button>
-                  </li>
-                ))}
-              </ul>
-              <button
-                onClick={() => updateSlide(activeSlide, { bullets: [...current.bullets, "New point"] })}
-                className="mt-4 flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground"
-              >
-                <Plus className="size-3.5" /> Add bullet
-              </button>
             </div>
           )}
         </div>
