@@ -2,7 +2,7 @@ import { buildDocxBlob } from "@/lib/word-export"
 import { SAMPLE_PDF_PAGES, type PdfPage } from "@/lib/pdf-sample"
 import { evalFormula } from "@/lib/formula"
 import { buildXlsxBlob } from "@/lib/xlsx"
-import type { SlideBackground } from "@/lib/pptx-import"
+import { resolveSlideContentArea, type SlideBackground, type SlideLayout } from "@/lib/pptx-import"
 
 export type DiagramShape = {
   id: number
@@ -13,7 +13,13 @@ export type DiagramShape = {
   color: string
 }
 
-export type ExportSlide = { id: string; title: string; bullets: string[]; background?: SlideBackground }
+export type ExportSlide = {
+  id: string
+  title: string
+  bullets: string[]
+  background?: SlideBackground
+  layout?: SlideLayout
+}
 
 export type ExportTask = {
   id: string
@@ -192,28 +198,59 @@ export async function buildSlidesPptx(slides: ExportSlide[]): Promise<Blob> {
       })
     }
 
-    const contentX = CARD.x + CARD_PAD
-    const contentW = CARD.w - CARD_PAD * 2
+    const resolved = customBackground ? resolveSlideContentArea(background, item.layout) : null
+    const contentX = resolved ? resolved.x * SLIDE_W : CARD.x + CARD_PAD
+    const contentY = resolved ? resolved.y * SLIDE_H : CARD.y + 0.36
+    const contentW = resolved ? resolved.w * SLIDE_W : CARD.w - CARD_PAD * 2
+    const contentBottom = resolved ? (resolved.y + resolved.h) * SLIDE_H : CARD.y + CARD.h - 0.44
+
+    if (resolved?.needsScrim) {
+      slide.addShape(pptx.ShapeType.roundRect, {
+        x: Math.max(0.25, contentX - 0.25),
+        y: Math.max(0.25, contentY - 0.2),
+        w: Math.min(SLIDE_W - 0.5, contentW + 0.5),
+        h: Math.min(SLIDE_H - 0.5, contentBottom - contentY + 0.4),
+        rectRadius: 0.16,
+        fill: { color: lightInk ? "FFFFFF" : "0B1220", transparency: 28 },
+        line: { color: lightInk ? "FFFFFF" : "0B1220", width: 0, transparency: 100 },
+      })
+    }
+
     slide.addText(item.title.trim() || "Untitled slide", {
       x: contentX,
-      y: CARD.y + 0.36,
+      y: contentY,
       w: contentW,
       h: 0.68,
       fontFace: SLIDE_FONT,
       fontSize: 26,
       bold: true,
+      align: resolved?.align ?? "left",
       color: inkColor,
       valign: "top",
       margin: 0,
       fit: "shrink",
     })
 
+    if (item.layout?.footer) {
+      slide.addText(item.layout.footer, {
+        x: 0.6,
+        y: SLIDE_H - 0.4,
+        w: SLIDE_W - 1.2,
+        h: 0.24,
+        fontFace: SLIDE_FONT,
+        fontSize: 9,
+        color: lightInk ? "475569" : "94A3B8",
+        valign: "middle",
+        margin: 0,
+      })
+    }
+
     const bullets = item.bullets.map((bullet) => bullet.trim()).filter(Boolean)
     if (!bullets.length) continue
 
-    const bulletsTop = CARD.y + 1.28
-    const bulletsBottom = CARD.y + CARD.h - 0.44
-    const available = bulletsBottom - bulletsTop
+    const bulletsTop = contentY + 0.92
+    const bulletsBottom = contentBottom
+    const available = Math.max(0.6, bulletsBottom - bulletsTop)
     const textW = contentW - BULLET_TEXT_OFFSET
     const measure = (fontSize: number) => {
       const lineH = (fontSize * LINE_HEIGHT_RATIO) / 72

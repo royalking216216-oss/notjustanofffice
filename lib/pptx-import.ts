@@ -1,5 +1,11 @@
 import JSZip from "jszip"
 
+export type NormalizedBox = { x: number; y: number; w: number; h: number }
+export type SlideLayout = {
+  titleAlign?: "left" | "center" | "right"
+  textBox?: NormalizedBox
+  footer?: string
+}
 export type SlidePictureShape = "rect" | "ellipse" | "arch" | "roundRect"
 export type SlidePicture = {
   image: string
@@ -14,8 +20,14 @@ export type SlideBackground = {
   image?: string
   tone?: "light" | "dark"
   pictures?: SlidePicture[]
+  aspectRatio?: number
 }
-export type ImportedSlide = { title: string; bullets: string[]; background?: SlideBackground }
+export type ImportedSlide = {
+  title: string
+  bullets: string[]
+  background?: SlideBackground
+  layout?: SlideLayout
+}
 
 const SLIDE_PATH_PATTERN = /^ppt\/slides\/slide(\d+)\.xml$/
 const MAX_SLIDES = 200
@@ -32,6 +44,79 @@ const PICTURE_SHAPES: Record<string, SlidePictureShape> = {
   roundRect: "roundRect",
   round1Rect: "roundRect",
   round2SameRect: "roundRect",
+  round2DiagRect: "roundRect",
+  snipRoundRect: "roundRect",
+}
+
+const IGNORED_PLACEHOLDER_TYPES = new Set(["ftr", "dt", "sldNum", "hdr"])
+
+function boxOverlapArea(a: NormalizedBox, b: NormalizedBox) {
+  const x1 = Math.max(a.x, b.x)
+  const y1 = Math.max(a.y, b.y)
+  const x2 = Math.min(a.x + a.w, b.x + b.w)
+  const y2 = Math.min(a.y + a.h, b.y + b.h)
+  if (x2 <= x1 || y2 <= y1) return 0
+  return (x2 - x1) * (y2 - y1)
+}
+
+function clampBox(box: NormalizedBox): NormalizedBox {
+  const x = Math.max(0.05, Math.min(0.82, box.x))
+  const y = Math.max(0.06, Math.min(0.75, box.y))
+  const w = Math.max(0.24, Math.min(0.95 - x, box.w))
+  const h = Math.max(0.22, Math.min(0.92 - y, box.h))
+  return { x, y, w, h }
+}
+
+export type ResolvedContentArea = NormalizedBox & {
+  needsScrim: boolean
+  align: "left" | "center" | "right"
+}
+
+/**
+ * Computes a clean, legible content region for slide title & bullets so imported text
+ * never collides unreadably with foreground side artwork (while keeping full-bleed
+ * backgrounds spacious and centered).
+ */
+export function resolveSlideContentArea(
+  background?: SlideBackground,
+  layout?: SlideLayout,
+): ResolvedContentArea {
+  const defaultBox: NormalizedBox = { x: 0.08, y: 0.12, w: 0.84, h: 0.76 }
+  const align = layout?.titleAlign ?? "left"
+  const pictures = background?.pictures ?? []
+  const foregroundPics = pictures.filter((pic) => pic.w * pic.h < 0.72 && pic.w < 0.86 && pic.h < 0.92)
+
+  // If the PPTX gave us an explicit text bounding box, use it when it isn't colliding heavily with artwork.
+  const baseBox = layout?.textBox ? clampBox(layout.textBox) : defaultBox
+  const hasSignificantOverlap = (box: NormalizedBox) => {
+    const boxArea = Math.max(0.01, box.w * box.h)
+    return foregroundPics.some((pic) => boxOverlapArea(box, pic) / boxArea > 0.18)
+  }
+
+  if (layout?.textBox && !hasSignificantOverlap(baseBox)) {
+    const overFullBleed = Boolean(background?.image) || pictures.some((pic) => pic.w * pic.h >= 0.72)
+    return { ...baseBox, align, needsScrim: overFullBleed }
+  }
+
+  // Fallback when there are foreground side pictures that overlap default text placement.
+  if (foregroundPics.length > 0 && hasSignificantOverlap(defaultBox)) {
+    const primary = foregroundPics.reduce((largest, pic) => (pic.w * pic.h > largest.w * largest.h ? pic : largest))
+    const picCenterX = primary.x + primary.w / 2
+    const picRight = primary.x + primary.w
+    const picLeft = primary.x
+
+    if (picCenterX <= 0.5 && 0.94 - (picRight + 0.05) >= 0.34) {
+      const x = Math.min(0.62, picRight + 0.05)
+      return { x, y: 0.13, w: 0.94 - x, h: 0.74, align: "left", needsScrim: false }
+    }
+    if (picCenterX > 0.5 && picLeft - 0.11 >= 0.34) {
+      return { x: 0.07, y: 0.13, w: Math.min(0.58, picLeft - 0.11), h: 0.74, align: "left", needsScrim: false }
+    }
+    return { ...defaultBox, align, needsScrim: true }
+  }
+
+  const overFullBleed = Boolean(background?.image) || pictures.some((pic) => pic.w * pic.h >= 0.72)
+  return { ...defaultBox, align, needsScrim: overFullBleed }
 }
 
 const DRAWING_NS = "http://schemas.openxmlformats.org/drawingml/2006/main"
@@ -115,46 +200,105 @@ async function orderedSlidePaths(zip: JSZip) {
   }
 }
 
-function isTitleParagraph(paragraph: Element) {
+type ParagraphRole = "title" | "body" | "footer" | "ignore"
+
+function enclosingShape(paragraph: Element): Element | null {
   let node: Element | null = paragraph.parentElement
   while (node) {
-    if (node.localName === "sp") {
-      const placeholder = node.getElementsByTagNameNS(PRESENTATION_NS, "ph")[0]
-      const type = placeholder?.getAttribute("type") ?? ""
-      return type === "title" || type === "ctrTitle"
-    }
+    if (node.localName === "sp") return node
     node = node.parentElement
   }
-  return false
+  return null
 }
 
-function parseSlideXml(xml: string): ImportedSlide | null {
+function paragraphRole(paragraph: Element): ParagraphRole {
+  const shape = enclosingShape(paragraph)
+  if (!shape) return "body"
+  const placeholder = shape.getElementsByTagNameNS(PRESENTATION_NS, "ph")[0]
+  const type = placeholder?.getAttribute("type") ?? ""
+  if (type === "title" || type === "ctrTitle") return "title"
+  if (type === "ftr") return "footer"
+  if (IGNORED_PLACEHOLDER_TYPES.has(type)) return "ignore"
+  return "body"
+}
+
+function paragraphAlign(paragraph: Element): "left" | "center" | "right" | undefined {
+  const pPr = paragraph.getElementsByTagNameNS(DRAWING_NS, "pPr")[0]
+  const algn = pPr?.getAttribute("algn")
+  if (algn === "ctr") return "center"
+  if (algn === "r") return "right"
+  if (algn === "l") return "left"
+  return undefined
+}
+
+function parseSlideXml(xml: string, slideSize: SlideSize): ImportedSlide | null {
   const doc = new DOMParser().parseFromString(xml, "application/xml")
   if (doc.getElementsByTagName("parsererror").length) return null
 
+  const tree = doc.getElementsByTagNameNS(PRESENTATION_NS, "spTree")[0]
   const paragraphs = Array.from(doc.getElementsByTagNameNS(DRAWING_NS, "p"))
-    .map((paragraph) => ({
-      text: cleanText(
-        Array.from(paragraph.getElementsByTagNameNS(DRAWING_NS, "t"))
-          .map((run) => run.textContent ?? "")
-          .join(""),
-      ),
-      isTitle: isTitleParagraph(paragraph),
-    }))
-    .filter((entry) => entry.text.length > 0)
+    .map((paragraph) => {
+      const shape = enclosingShape(paragraph)
+      const box = shape && tree ? absoluteBox(shape, tree) : null
+      return {
+        text: cleanText(
+          Array.from(paragraph.getElementsByTagNameNS(DRAWING_NS, "t"))
+            .map((run) => run.textContent ?? "")
+            .join(""),
+        ),
+        role: paragraphRole(paragraph),
+        align: paragraphAlign(paragraph),
+        box,
+      }
+    })
+    .filter((entry) => entry.text.length > 0 && entry.role !== "ignore")
 
   if (!paragraphs.length) return null
 
-  const titleEntry = paragraphs.find((entry) => entry.isTitle) ?? paragraphs[0]
+  const footerEntry = paragraphs.find((entry) => entry.role === "footer")
+  const contentParagraphs = paragraphs.filter((entry) => entry.role !== "footer")
+  if (!contentParagraphs.length) {
+    return footerEntry ? { title: "Slide", bullets: [], layout: { footer: footerEntry.text.slice(0, MAX_TITLE_LENGTH) } } : null
+  }
+
+  const titleEntry = contentParagraphs.find((entry) => entry.role === "title") ?? contentParagraphs[0]
   const title = titleEntry.text.slice(0, MAX_TITLE_LENGTH)
-  const bullets = paragraphs
-    .filter((entry) => entry !== titleEntry)
+  const bulletEntries = contentParagraphs.filter((entry) => entry !== titleEntry)
+  const bullets = bulletEntries
     .map((entry) => entry.text.replace(/^[•▪◦●\-–*]\s*/, ""))
     .filter(Boolean)
     .slice(0, MAX_BULLETS)
     .map((text) => text.slice(0, MAX_BULLET_LENGTH))
 
-  return { title, bullets }
+  const boxes = [titleEntry, ...bulletEntries]
+    .map((entry) => entry.box)
+    .filter((box): box is Box => Boolean(box && box.cx > 0 && box.cy > 0))
+  let textBox: NormalizedBox | undefined
+  if (boxes.length) {
+    const minX = Math.min(...boxes.map((b) => b.x))
+    const minY = Math.min(...boxes.map((b) => b.y))
+    const maxX = Math.max(...boxes.map((b) => b.x + b.cx))
+    const maxY = Math.max(...boxes.map((b) => b.y + b.cy))
+    const x = minX / slideSize.cx
+    const y = minY / slideSize.cy
+    const w = (maxX - minX) / slideSize.cx
+    const h = (maxY - minY) / slideSize.cy
+    if (Number.isFinite(x) && Number.isFinite(y) && w > 0.12 && h > 0.08 && x < 0.92 && y < 0.9) {
+      textBox = {
+        x: Math.max(0.04, x),
+        y: Math.max(0.05, y),
+        w: Math.min(0.92, w),
+        h: Math.min(0.88, h),
+      }
+    }
+  }
+
+  const layout: SlideLayout = {}
+  if (titleEntry.align) layout.titleAlign = titleEntry.align
+  if (textBox) layout.textBox = textBox
+  if (footerEntry) layout.footer = footerEntry.text.slice(0, MAX_TITLE_LENGTH)
+
+  return Object.keys(layout).length ? { title, bullets, layout } : { title, bullets }
 }
 
 type Relationship = { type: string; target: string }
@@ -268,17 +412,30 @@ function imageTone(dataUrl: string): Promise<"light" | "dark" | undefined> {
     img.crossOrigin = "anonymous"
     img.onload = () => {
       try {
+        const size = 16
         const canvas = document.createElement("canvas")
-        canvas.width = 1
-        canvas.height = 1
+        canvas.width = size
+        canvas.height = size
         const ctx = canvas.getContext("2d")
         if (!ctx) {
           resolve(undefined)
           return
         }
-        ctx.drawImage(img, 0, 0, 1, 1)
-        const [r, g, b] = ctx.getImageData(0, 0, 1, 1).data
-        resolve((0.2126 * r + 0.7152 * g + 0.0722 * b) / 255 > 0.55 ? "light" : "dark")
+        ctx.drawImage(img, 0, 0, size, size)
+        const { data } = ctx.getImageData(0, 0, size, size)
+        let luminanceSum = 0
+        let count = 0
+        for (let i = 0; i < data.length; i += 4) {
+          const alpha = data[i + 3] / 255
+          if (alpha < 0.2) continue
+          luminanceSum += (0.2126 * data[i] + 0.7152 * data[i + 1] + 0.0722 * data[i + 2]) / 255
+          count += 1
+        }
+        if (!count) {
+          resolve(undefined)
+          return
+        }
+        resolve(luminanceSum / count > 0.55 ? "light" : "dark")
       } catch {
         resolve(undefined)
       }
@@ -599,18 +756,23 @@ export async function parsePptxFile(file: File): Promise<ImportedSlide[]> {
   for (const path of paths.slice(0, MAX_SLIDES)) {
     const xml = await zip.file(path)?.async("string")
     if (!xml) continue
-    const parsed = parseSlideXml(xml) ?? { title: `Slide ${slides.length + 1}`, bullets: [] }
+    const parsed = parseSlideXml(xml, slideSize) ?? { title: `Slide ${slides.length + 1}`, bullets: [] }
     const [base, pictures] = await Promise.all([
       backgroundOf(zip, path, theme, relsCache),
       pictureLayersOf(zip, path, slideSize, relsCache),
     ])
+    const aspectRatio = slideSize.cx / slideSize.cy
     if (!base && !pictures) {
       slides.push(parsed)
       continue
     }
-    const background: SlideBackground = { ...base }
+    const background: SlideBackground = { ...base, aspectRatio }
     if (pictures) background.pictures = pictures
-    if (!background.tone && pictures) background.tone = await imageTone(pictures[0].image)
+    if (!background.tone && pictures) {
+      const fullBleed = pictures.find((pic) => pic.w * pic.h >= 0.65)
+      if (fullBleed) background.tone = await imageTone(fullBleed.image)
+      else background.tone = "light"
+    }
     slides.push({ ...parsed, background })
   }
 
